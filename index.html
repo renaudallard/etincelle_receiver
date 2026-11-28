@@ -2747,8 +2747,10 @@
                 }
                 lastHeard = s.time;
                 heardSegments++;
-                heard = heard.filter(e => e >= lastHeard - 2 * SEPARATED_FAR_S);
-                heardRanges = joined.filter(r => r[1] >= lastHeard - 2 * SEPARATED_FAR_S);
+                // The stretches are cut there too: none is to hold a playhead whose blacks are let go.
+                const keep = lastHeard - 2 * SEPARATED_FAR_S;
+                heard = heard.filter(e => e >= keep);
+                heardRanges = joined.filter(r => r[1] >= keep).map(r => [Math.max(r[0], keep), r[1]]);
             }
 
             // The blacks around the playhead (at, with the live point at end, s since 1970), read where

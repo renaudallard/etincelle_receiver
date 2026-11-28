@@ -1967,10 +1967,12 @@
             const AT_ONCE = 6;
             const WHOLE_AT_ONCE = 2;
             const SEPARATED_FAR_S = 480;
-            // All is read about the playhead where it comes, then only about the blacks in what the
-            // player downloads itself (see played and planned), once that reaches PLAYED_AHEAD_S past it.
-            // A playhead further than SEEK_S from where it could be a look later came by a seek.
+            // Behind the playhead where it comes, then about the blacks in what the player downloads
+            // itself once that reaches PLAYED_AHEAD_S past it (see played and planned), or all about it
+            // when that still does not SETTLE_S after it came. A playhead further than SEEK_S from where
+            // it could be a look later came by a seek.
             const PLAYED_AHEAD_S = 20;
+            const SETTLE_S = 20;
             const SEEK_S = 5;
             // Segments are read up to this close to the live point, and none that starts closer than
             // SEGMENT_FRESH_S to where the newest one ends by now (the newest of the list, which is
@@ -2062,7 +2064,7 @@
             // The blacks in what the player downloads itself (see played), by their end, where the newest
             // of its video segments read ends, and how many were read, for the status; its segments as the
             // manifest last listed them, by the name of their file. The stretches read about the playhead
-            // (see planned), and where it was at the last look, and when.
+            // (see planned), where it was at the last look, and when, and when it last came somewhere.
             let heard = [];
             let heardUntil = -Infinity;
             let heardSegments = 0;
@@ -2070,6 +2072,7 @@
             let livePlaces = [];
             let lastAt = null;
             let lastLookAt = 0;
+            let cameAt = 0;
 
             function pathOf(url) {
                 const q = String(url).indexOf('?');
@@ -2130,6 +2133,7 @@
                     livePlaces = [];
                     lastAt = null;
                     lastLookAt = 0;
+                    cameAt = 0;
                     // Once it plays (see tick): its start is not to be slowed by the search.
                     wanted = record ? { url: manifestUrl, name: key, mine: playing } : null;
                     recordingFails = 0;
@@ -2499,19 +2503,22 @@
                 return places.map(p => [p[0] > low && near(p[0]) ? Math.max(low, p[0] - reach) : p[0], p[1] < high && near(p[1]) ? Math.min(high, p[1] + reach) : p[1]]);
             }
 
-            // Where to read about the playhead at, from the stretches read so far, places (s since 1970):
-            // all of SEPARATED_FAR_S each side when it came there, or while nothing tells where the player
-            // found blacks (told null); and about each one it found outside them, as far as a run of them
-            // reaches each way, for widened to take further. A break's blacks show in what the player
-            // downloads before the playhead gets there: over 35 hours of the channels that have them, in
-            // November 2026, each of 62 breaks showed some in whichever rendition was played, in time at
-            // 1080 lines with half a minute of it ahead, and about two thirds of the stream went unread.
-            // In order, joined where they meet, none ending further back than what is kept. As the apps'
-            // SeparatorBreaks.planned.
-            function planned(places, told, at, came) {
+            // Where to read about the playhead at, from the stretches read so far, places (s since 1970).
+            // Where it came, by a seek, a skip or at the start, SEPARATED_FAR_S behind it for the break it
+            // may be in, and as far ahead as a run of blacks reaches: further on, what the player downloads
+            // from there tells, and each black it found outside what was read is read about; widened takes
+            // each stretch on while a run goes on. A break's blacks show in what the player downloads before
+            // the playhead gets there: over 35 hours of the channels that have them, in November 2026, each
+            // of 62 breaks showed some in whichever rendition was played, in time at 1080 lines with half a
+            // minute of it ahead, and about two thirds of the stream went unread. While nothing tells (told
+            // null) once the player has had SETTLE_S to read on from where it came (settling false), all of
+            // SEPARATED_FAR_S on each side. In order, joined where they meet, none ending further back than
+            // what is kept. As the apps' SeparatorBreaks.planned.
+            function planned(places, told, at, came, settling) {
                 const reach = AdRule.SEP_WIDE_GAP_S;
                 const more = places.slice();
-                if (came || told === null) more.push([at - SEPARATED_FAR_S, at + SEPARATED_FAR_S]);
+                if (came) more.push([at - SEPARATED_FAR_S, at + reach]);
+                else if (told === null && !settling) more.push([at - SEPARATED_FAR_S, at + SEPARATED_FAR_S]);
                 for (const e of told || []) {
                     if (!more.some(p => e >= p[0] && e <= p[1])) more.push([e - reach, e + reach]);
                 }
@@ -2729,8 +2736,11 @@
                 lastLookAt = now;
                 // What the player read reaches past the playhead no more after a seek, until it reads on
                 // from where it landed; what was found stays.
-                if (came) heardUntil = -Infinity;
-                livePlaces = planned(livePlaces, heardUntil >= at + PLAYED_AHEAD_S ? heard : null, at, came);
+                if (came) {
+                    heardUntil = -Infinity;
+                    cameAt = now;
+                }
+                livePlaces = planned(livePlaces, heardUntil >= at + PLAYED_AHEAD_S ? heard : null, at, came, now - cameAt < SETTLE_S);
                 const known = () => {
                     const out = [];
                     for (const read of blacks.values()) for (const e of read.ends) out.push(e);

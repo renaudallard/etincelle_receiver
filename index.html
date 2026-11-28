@@ -1968,15 +1968,14 @@
             const WHOLE_AT_ONCE = 2;
             const SEPARATED_FAR_S = 480;
             // Behind the playhead where it comes, then about the blacks in what the player downloads
-            // itself once that reaches PLAYED_AHEAD_S past it (see played and planned), or all about it
-            // when that still does not SETTLE_S after it came. A playhead further than SEEK_S from where
-            // it could be a look later came by a seek.
+            // itself once what it read holds the playhead and PLAYED_AHEAD_S past it (see played and
+            // planned), or all about it when that still does not SETTLE_S after it came. A playhead further
+            // than SEEK_S from where it could be a look later, out of what the player read, came by a seek.
             const PLAYED_AHEAD_S = 20;
             const SETTLE_S = 20;
+            // The most segments the player reads before the manifest is, audio ones among them.
+            const EARLY_MOST = 64;
             const SEEK_S = 5;
-            // The player keeps this much behind the playhead (Shaka's bufferBehind): a seek back within
-            // it, or on within what it read, plays what it holds, and is no landing (see planned).
-            const HELD_BEHIND_S = 30;
             // Segments are read up to this close to the live point, and none that starts closer than
             // SEGMENT_FRESH_S to where the newest one ends by now (the newest of the list, which is
             // read again only every MARKED_EVERY_MS, plus the time since): a Chromecast's live point
@@ -2064,12 +2063,16 @@
             let readFailures = 0;
             let readFailure = '';
             let whole = false;
-            // The blacks in what the player downloads itself (see played), by their end, where the newest
-            // of its video segments read ends, and how many were read, for the status; its segments as the
-            // manifest last listed them, by the name of their file. The stretches read about the playhead
-            // (see planned), where it was at the last look, and when, and when it last came somewhere.
+            // The blacks in what the player downloads itself (see played), by their end, the stretches of
+            // video it read, in order, joined where they meet, where the segment it read last starts, and
+            // how many were read, for the status; its segments as the manifest last listed them, by the
+            // name of their file. The stretches read about the playhead (see planned), where it was at the
+            // last look, and when, and when it last came somewhere.
             let heard = [];
-            let heardUntil = -Infinity;
+            let heardRanges = [];
+            let lastHeard = -Infinity;
+            // The segments the player read before the manifest was, by name with their frame sizes.
+            let playedEarly = [];
             let heardSegments = 0;
             let playedSegments = new Map();
             let livePlaces = [];
@@ -2130,7 +2133,9 @@
                     readFailure = '';
                     whole = false;
                     heard = [];
-                    heardUntil = -Infinity;
+                    heardRanges = [];
+                    lastHeard = -Infinity;
+                    playedEarly = [];
                     heardSegments = 0;
                     playedSegments = new Map();
                     livePlaces = [];
@@ -2573,6 +2578,11 @@
                         videoSegments = videoSegmentsOf(mpd, zero);
                         playedSegments = playedSegmentsOf(mpd, zero, videoSegments);
                         videoSegmentsAt = Date.now() / 1000;
+                        for (const early of playedEarly) {
+                            const s = playedSegments.get(early.name);
+                            if (s) took(s, early.sizes);
+                        }
+                        playedEarly = [];
                     }
                 } catch (e) {
                     if (mine === playing) markedState = 'error: ' + String(e && e.message).slice(0, 40);
@@ -2704,21 +2714,37 @@
             }
 
             // A segment the player downloaded itself, from url, whose bytes are data, all of it or its
-            // first ones: in the video, its blacks tell where to read (see planned). Never throws.
+            // first ones: in the video, its blacks tell where to read (see planned). Those read before
+            // the manifest are taken once it is. Never throws.
             function played(url, data) {
                 try {
                     if (!separating || !data) return;
-                    const s = playedSegments.get(nameOf(url));
-                    if (!s) return;
                     const sizes = AdRule.frameSizes(data instanceof Uint8Array ? data : new Uint8Array(data));
                     if (sizes === null || sizes.length === 0) return;
-                    for (const e of AdRule.separatorEnds(sizes, s.time, s.duration / sizes.length, AdRule.PLAYED[s.height])) heard.push(e);
-                    heardUntil = Math.max(heardUntil, s.time + s.duration);
-                    heardSegments++;
-                    heard = heard.filter(e => e >= heardUntil - 2 * SEPARATED_FAR_S);
+                    const name = nameOf(url);
+                    const s = playedSegments.get(name);
+                    if (s) took(s, sizes);
+                    else if (playedSegments.size === 0 && playedEarly.length < EARLY_MOST) playedEarly.push({ name, sizes });
                 } catch (e) {
                     // Without them, all is read about the playhead.
                 }
+            }
+
+            // Takes in the blacks of a video segment the player read, s, whose frames are sizes, and the
+            // stretch it covers; what is further back than what is kept is let go, what is ahead stays,
+            // for a rewind played on.
+            function took(s, sizes) {
+                for (const e of AdRule.separatorEnds(sizes, s.time, s.duration / sizes.length, AdRule.PLAYED[s.height])) heard.push(e);
+                // Two segments read one after the other meet, give or take the rounding of their times.
+                const joined = [];
+                for (const r of heardRanges.concat([[s.time, s.time + s.duration]]).sort((a, b) => a[0] - b[0])) {
+                    const last = joined[joined.length - 1];
+                    if (last && r[0] <= last[1] + 0.1) last[1] = Math.max(last[1], r[1]); else joined.push([r[0], r[1]]);
+                }
+                lastHeard = s.time;
+                heardSegments++;
+                heard = heard.filter(e => e >= lastHeard - 2 * SEPARATED_FAR_S);
+                heardRanges = joined.filter(r => r[1] >= lastHeard - 2 * SEPARATED_FAR_S);
             }
 
             // The blacks around the playhead (at, with the live point at end, s since 1970), read where
@@ -2735,17 +2761,14 @@
                 // as it could have played since, both read at once (a manifest read in between can be slow).
                 const now = wall;
                 const jumped = lastAt === null || at < lastAt - SEEK_S || at > lastAt + (now - lastLookAt) + SEEK_S;
-                // Not when it plays what the player holds, whose blacks it told when it read it.
-                const came = jumped && !(lastAt !== null && at >= lastAt - HELD_BEHIND_S && at < heardUntil);
+                // What the player read holds the playhead and enough past it; a seek within that is no
+                // landing: it plays what the player told of as it read it.
+                const covered = heardRanges.some(r => r[0] <= at && r[1] >= at + PLAYED_AHEAD_S);
+                const came = jumped && (lastAt === null || !covered);
                 lastAt = at;
                 lastLookAt = now;
-                // What the player read reaches past the playhead no more after a seek out of what it
-                // holds, until it reads on from where it landed; what was found stays.
-                if (came) {
-                    heardUntil = -Infinity;
-                    cameAt = now;
-                }
-                livePlaces = planned(livePlaces, heardUntil >= at + PLAYED_AHEAD_S ? heard : null, at, came, now - cameAt < SETTLE_S);
+                if (came) cameAt = now;
+                livePlaces = planned(livePlaces, covered ? heard : null, at, came, now - cameAt < SETTLE_S);
                 const known = () => {
                     const out = [];
                     for (const read of blacks.values()) for (const e of read.ends) out.push(e);

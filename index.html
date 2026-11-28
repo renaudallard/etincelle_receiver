@@ -2722,15 +2722,15 @@
             // not known yet, and the breaks they make: all about it where it comes, then about those the
             // player finds in what it downloads (see planned), as far as a run of them goes on. One that
             // cannot be read has none, which ends a break rather than making one, and is asked for again
-            // at the next looks (see readAgain).
-            async function readSeparators(at, end, mine) {
+            // at the next looks (see readAgain). wall is when at was read (s since 1970).
+            async function readSeparators(at, end, wall, mine) {
                 const from = at - SEPARATED_FAR_S;
                 const newest = videoSegments.reduce((most, s) => Math.max(most, s.time + s.duration), -Infinity);
                 const fresh = newest + (Date.now() / 1000 - videoSegmentsAt) - SEGMENT_FRESH_S;
                 const to = Math.min(end - SEGMENT_NOT_YET_S, fresh, at + SEPARATED_FAR_S);
                 // Come there by a seek, or at the first look: not where it was a look ago, nor as far on
-                // as it could have played since.
-                const now = Date.now() / 1000;
+                // as it could have played since, both read at once (a manifest read in between can be slow).
+                const now = wall;
                 const came = lastAt === null || at < lastAt - SEEK_S || at > lastAt + (now - lastLookAt) + SEEK_S;
                 lastAt = at;
                 lastLookAt = now;
@@ -2988,7 +2988,7 @@
                 // Not a time of day, as when the stream gives none: within the day, or nothing.
                 const wall = Date.now() / 1000;
                 if (typeof at !== 'number' || typeof end !== 'number' || !(at > wall - 86400 && at < wall + 600) || !(end >= at)) return null;
-                return { at, end };
+                return { at, end, wall };
             }
 
             async function lookLive(mine) {
@@ -3002,7 +3002,7 @@
                         markedAt = Date.now();
                         await readMarked(mine);
                     }
-                    if (separating && mine === playing) await readSeparators(times.at, times.end, mine);
+                    if (separating && mine === playing) await readSeparators(times.at, times.end, times.wall, mine);
                     if (thumbnailsUrl !== null && mine === playing) await lookForLogo(times.at, times.end, mine);
                 } catch (e) {
                     logoState = 'error: ' + String(e && e.message).slice(0, 40);

@@ -1974,6 +1974,9 @@
             const PLAYED_AHEAD_S = 20;
             const SETTLE_S = 20;
             const SEEK_S = 5;
+            // The player keeps this much behind the playhead (Shaka's bufferBehind): a seek back within
+            // it, or on within what it read, plays what it holds, and is no landing (see planned).
+            const HELD_BEHIND_S = 30;
             // Segments are read up to this close to the live point, and none that starts closer than
             // SEGMENT_FRESH_S to where the newest one ends by now (the newest of the list, which is
             // read again only every MARKED_EVERY_MS, plus the time since): a Chromecast's live point
@@ -2731,11 +2734,13 @@
                 // Come there by a seek, or at the first look: not where it was a look ago, nor as far on
                 // as it could have played since, both read at once (a manifest read in between can be slow).
                 const now = wall;
-                const came = lastAt === null || at < lastAt - SEEK_S || at > lastAt + (now - lastLookAt) + SEEK_S;
+                const jumped = lastAt === null || at < lastAt - SEEK_S || at > lastAt + (now - lastLookAt) + SEEK_S;
+                // Not when it plays what the player holds, whose blacks it told when it read it.
+                const came = jumped && !(lastAt !== null && at >= lastAt - HELD_BEHIND_S && at < heardUntil);
                 lastAt = at;
                 lastLookAt = now;
-                // What the player read reaches past the playhead no more after a seek, until it reads on
-                // from where it landed; what was found stays.
+                // What the player read reaches past the playhead no more after a seek out of what it
+                // holds, until it reads on from where it landed; what was found stays.
                 if (came) {
                     heardUntil = -Infinity;
                     cameAt = now;

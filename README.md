@@ -48,7 +48,7 @@ the native Molotov streamer is unavailable.
   540 and 1080 lines), each with its own limits, or, where the browser refuses
   to read part of a segment as a Chromecast's does, from the whole segments of
   the 270 line one; eight minutes behind the playhead where it comes (a load, a
-  seek, a skip), then only about the blacks in the segments the player downloads itself,
+  seek beyond what the player holds, a skip), then only about the blacks in the segments the player downloads itself,
   which CAF hands over (`played` in the status counts them): about a third of
   the 135 MB an hour that reading them all would take (a break runs from its second
   black to the one before its last, also across a card with a single black in a

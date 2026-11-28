@@ -2727,6 +2727,9 @@
                 const came = lastAt === null || at < lastAt - SEEK_S || at > lastAt + (now - lastLookAt) + SEEK_S;
                 lastAt = at;
                 lastLookAt = now;
+                // What the player read reaches past the playhead no more after a seek, until it reads on
+                // from where it landed; what was found stays.
+                if (came) heardUntil = -Infinity;
                 livePlaces = planned(livePlaces, heardUntil >= at + PLAYED_AHEAD_S ? heard : null, at, came);
                 const known = () => {
                     const out = [];

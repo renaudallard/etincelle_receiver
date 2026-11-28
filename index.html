@@ -1970,7 +1970,8 @@
             // Behind the playhead where it comes, then about the blacks in what the player downloads
             // itself once what it read holds the playhead and PLAYED_AHEAD_S past it (see played and
             // planned), or all about it when that still does not SETTLE_S after it came. A playhead further
-            // than SEEK_S from where it could be a look later, out of what the player read, came by a seek.
+            // than SEEK_S from where it could be a look later, out of what the player had read by the look
+            // before, came by a seek.
             const PLAYED_AHEAD_S = 20;
             const SETTLE_S = 20;
             // The most segments the player reads before the manifest is, audio ones among them.
@@ -2064,10 +2065,11 @@
             let readFailure = '';
             let whole = false;
             // The blacks in what the player downloads itself (see played), by their end, the stretches of
-            // video it read, in order, joined where they meet, where the segment it read last starts, and
-            // how many were read, for the status; its segments as the manifest last listed them, by the
-            // name of their file. The stretches read about the playhead (see planned), where it was at the
-            // last look, and when, and when it last came somewhere.
+            // video it read, in order, joined where they meet (replaced whole, never changed in place),
+            // where the segment it read last starts, and how many were read, for the status; its segments
+            // as the manifest last listed them, by the name of their file. The stretches read about the
+            // playhead (see planned), where it was at the last look, and when, what the player had read by
+            // then, and when it last came somewhere.
             let heard = [];
             let heardRanges = [];
             let lastHeard = -Infinity;
@@ -2078,6 +2080,7 @@
             let livePlaces = [];
             let lastAt = null;
             let lastLookAt = 0;
+            let seenRanges = [];
             let cameAt = 0;
 
             function pathOf(url) {
@@ -2141,6 +2144,7 @@
                     livePlaces = [];
                     lastAt = null;
                     lastLookAt = 0;
+                    seenRanges = [];
                     cameAt = 0;
                     // Once it plays (see tick): its start is not to be slowed by the search.
                     wanted = record ? { url: manifestUrl, name: key, mine: playing } : null;
@@ -2751,8 +2755,9 @@
             // not known yet, and the breaks they make: all about it where it comes, then about those the
             // player finds in what it downloads (see planned), as far as a run of them goes on. One that
             // cannot be read has none, which ends a break rather than making one, and is asked for again
-            // at the next looks (see readAgain). wall is when at was read (s since 1970).
-            async function readSeparators(at, end, wall, mine) {
+            // at the next looks (see readAgain). wall is when at was read (s since 1970), ranges what the
+            // player had read by then.
+            async function readSeparators(at, end, wall, ranges, mine) {
                 const from = at - SEPARATED_FAR_S;
                 const newest = videoSegments.reduce((most, s) => Math.max(most, s.time + s.duration), -Infinity);
                 const fresh = newest + (Date.now() / 1000 - videoSegmentsAt) - SEGMENT_FRESH_S;
@@ -2761,12 +2766,15 @@
                 // as it could have played since, both read at once (a manifest read in between can be slow).
                 const now = wall;
                 const jumped = lastAt === null || at < lastAt - SEEK_S || at > lastAt + (now - lastLookAt) + SEEK_S;
-                // What the player read holds the playhead and enough past it; a seek within that is no
-                // landing: it plays what the player told of as it read it.
-                const covered = heardRanges.some(r => r[0] <= at && r[1] >= at + PLAYED_AHEAD_S);
-                const came = jumped && (lastAt === null || !covered);
+                // What the player read holds the playhead and enough past it. A seek within what it had
+                // read by the last look is no landing: it plays what the player told of as it read it.
+                // What it read since does not count for that: the seek may be what had it read there.
+                const holds = rs => rs.some(r => r[0] <= at && r[1] >= at + PLAYED_AHEAD_S);
+                const covered = holds(heardRanges);
+                const came = jumped && (lastAt === null || !(covered && holds(seenRanges)));
                 lastAt = at;
                 lastLookAt = now;
+                seenRanges = ranges;
                 if (came) cameAt = now;
                 livePlaces = planned(livePlaces, covered ? heard : null, at, came, now - cameAt < SETTLE_S);
                 const known = () => {
@@ -3024,13 +3032,15 @@
                 looking = mine;
                 try {
                     const times = liveTimes();
+                    // What the player had read by then, for the next look to tell a seek within it.
+                    const ranges = heardRanges;
                     // Only behind the live point: at it there is nowhere to skip to.
                     if (times === null || times.end - times.at <= BEHIND_S) return;
                     if (Date.now() - markedAt >= MARKED_EVERY_MS && manifestUrl) {
                         markedAt = Date.now();
                         await readMarked(mine);
                     }
-                    if (separating && mine === playing) await readSeparators(times.at, times.end, times.wall, mine);
+                    if (separating && mine === playing) await readSeparators(times.at, times.end, times.wall, ranges, mine);
                     if (thumbnailsUrl !== null && mine === playing) await lookForLogo(times.at, times.end, mine);
                 } catch (e) {
                     logoState = 'error: ' + String(e && e.message).slice(0, 40);

@@ -47,7 +47,10 @@ the native Molotov streamer is unavailable.
   the headers of the video segments gives away, read in three renditions (270,
   540 and 1080 lines), each with its own limits, or, where the browser refuses
   to read part of a segment as a Chromecast's does, from the whole segments of
-  the 270 line one, some 135 MB an hour (a break runs from its second
+  the 270 line one; eight minutes each side of the playhead where it comes,
+  then only about the blacks in the segments the player downloads itself,
+  which CAF hands over (`played` in the status counts them): about a third of
+  the 135 MB an hour that reading them all would take (a break runs from its second
   black to the one before its last, also across a card with a single black in a
   long break, and a logo guess that runs into it goes on to its end; once
   such blacks are known, a logo guess is offered from the first of them, and the

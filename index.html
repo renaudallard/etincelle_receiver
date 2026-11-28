@@ -1741,6 +1741,14 @@
                 540: { tiny: 172, mean: 86, key: 8000 },
                 1080: { tiny: 430, mean: 172, key: 12000 },
             };
+            // The renditions a player may play, by height, for where to read only (see played in
+            // makeAdSkip): those read, and 432 and 720 lines, whose limits found most of the blacks 270
+            // lines finds on the same two hours. 432 also found some in cartoons, which costs reads,
+            // never a break: only the renditions read make one. As the apps' Separators.PLAYED.
+            const PLAYED = Object.assign({
+                432: { tiny: 190, mean: 76, key: 6000 },
+                720: { tiny: 270, mean: 135, key: 12000 },
+            }, BLACKS);
             const BLACK_MIN = 10;
             const BLACK_MAX = 20;
             const SEP_SAME_S = 0.2;
@@ -1897,7 +1905,7 @@
                 return guesses.filter(g => g[0] < s[1] && g[1] > s[1]).reduce((end, g) => Math.max(end, g[1]), s[1]);
             }
 
-            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, BLACKS, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
+            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
         })();
         // </ad-rule>
 
@@ -1953,11 +1961,17 @@
             const HEAD_BYTES = 4096;
             // A browser that refuses to read part of a segment, as a Chromecast's does with these
             // (the Range header has it ask the server first, which does not allow it), reads the
-            // lowest rendition's segments whole instead, a few at a time: some 135 MB an hour.
+            // lowest rendition's segments whole instead, a few at a time: some 135 MB an hour where
+            // all are read, about a third of that where the player's own tell where (see played).
             const WHOLE_HEIGHT = Math.min.apply(null, Object.keys(AdRule.BLACKS).map(Number));
             const AT_ONCE = 6;
             const WHOLE_AT_ONCE = 2;
             const SEPARATED_FAR_S = 480;
+            // All is read about the playhead where it comes, then only about the blacks in what the
+            // player downloads itself (see played and planned), once that reaches PLAYED_AHEAD_S past it.
+            // A playhead further than SEEK_S from where it could be a look later came by a seek.
+            const PLAYED_AHEAD_S = 20;
+            const SEEK_S = 5;
             // Segments are read up to this close to the live point, and none that starts closer than
             // SEGMENT_FRESH_S to where the newest one ends by now (the newest of the list, which is
             // read again only every MARKED_EVERY_MS, plus the time since): a Chromecast's live point
@@ -2045,6 +2059,17 @@
             let readFailures = 0;
             let readFailure = '';
             let whole = false;
+            // The blacks in what the player downloads itself (see played), by their end, where the newest
+            // of its video segments read ends, and how many were read, for the status; its segments as the
+            // manifest last listed them, by the name of their file. The stretches read about the playhead
+            // (see planned), and where it was at the last look, and when.
+            let heard = [];
+            let heardUntil = -Infinity;
+            let heardSegments = 0;
+            let playedSegments = new Map();
+            let livePlaces = [];
+            let lastAt = null;
+            let lastLookAt = 0;
 
             function pathOf(url) {
                 const q = String(url).indexOf('?');
@@ -2098,6 +2123,13 @@
                     readFailures = 0;
                     readFailure = '';
                     whole = false;
+                    heard = [];
+                    heardUntil = -Infinity;
+                    heardSegments = 0;
+                    playedSegments = new Map();
+                    livePlaces = [];
+                    lastAt = null;
+                    lastLookAt = 0;
                     // Once it plays (see tick): its start is not to be slowed by the search.
                     wanted = record ? { url: manifestUrl, name: key, mine: playing } : null;
                     recordingFails = 0;
@@ -2440,7 +2472,7 @@
                         todo.forEach((i, k) => read.set(i, got[k]));
                         todo = todo.filter((i, k) => typeof got[k] === 'string');
                     }
-                    const wider = widened(places, ends(), total);
+                    const wider = widened(places, ends(), 0, total);
                     if (wider.every((p, k) => p[0] === places[k][0] && p[1] === places[k][1])) break;
                     places = wider;
                 }
@@ -2456,15 +2488,40 @@
                 return within;
             }
 
-            // The stretches of a recording total seconds long read for their blacks, places, once those
-            // ends are known: each edge with a black nearer than a run of blacks reaches goes that much
-            // further, as the run may go on past it. A run cut short by an edge could end a break on a
-            // black of the programme after it, where reading the whole recording finds it ends outside
-            // the guessed break, and leaves it out.
-            function widened(places, ends, total) {
+            // The stretches read for their blacks, places, once those ends are known: each edge with a
+            // black nearer than a run of blacks reaches goes that much further, as the run may go on past
+            // it, but not past low and high. A run cut short by an edge could end a break on a black of the
+            // programme after it, where reading on finds it ends outside, and leaves it out; a stretch
+            // about a black the player found takes in the whole of its break.
+            function widened(places, ends, low, high) {
                 const reach = AdRule.SEP_WIDE_GAP_S;
                 const near = edge => ends.some(e => e > edge - reach && e < edge + reach);
-                return places.map(p => [p[0] > 0 && near(p[0]) ? Math.max(0, p[0] - reach) : p[0], p[1] < total && near(p[1]) ? Math.min(total, p[1] + reach) : p[1]]);
+                return places.map(p => [p[0] > low && near(p[0]) ? Math.max(low, p[0] - reach) : p[0], p[1] < high && near(p[1]) ? Math.min(high, p[1] + reach) : p[1]]);
+            }
+
+            // Where to read about the playhead at, from the stretches read so far, places (s since 1970):
+            // all of SEPARATED_FAR_S each side when it came there, or while nothing tells where the player
+            // found blacks (told null); and about each one it found outside them, as far as a run of them
+            // reaches each way, for widened to take further. A break's blacks show in what the player
+            // downloads before the playhead gets there: over 35 hours of the channels that have them, in
+            // November 2026, each of 62 breaks showed some in whichever rendition was played, in time at
+            // 1080 lines with half a minute of it ahead, and about two thirds of the stream went unread.
+            // In order, joined where they meet, none ending further back than what is kept. As the apps'
+            // SeparatorBreaks.planned.
+            function planned(places, told, at, came) {
+                const reach = AdRule.SEP_WIDE_GAP_S;
+                const more = places.slice();
+                if (came || told === null) more.push([at - SEPARATED_FAR_S, at + SEPARATED_FAR_S]);
+                for (const e of told || []) {
+                    if (!more.some(p => e >= p[0] && e <= p[1])) more.push([e - reach, e + reach]);
+                }
+                more.sort((a, b) => a[0] - b[0]);
+                const out = [];
+                for (const p of more) {
+                    const last = out[out.length - 1];
+                    if (last && p[0] <= last[1]) last[1] = Math.max(last[1], p[1]); else out.push([p[0], p[1]]);
+                }
+                return out.filter(p => p[1] >= at - 2 * SEPARATED_FAR_S);
             }
 
             // The breaks a live manifest marks, in seconds since 1970, which is where its times start.
@@ -2504,6 +2561,7 @@
                     markedState = 'periods ' + periods.length + ', breaks ' + marked.length;
                     if (separating) {
                         videoSegments = videoSegmentsOf(mpd, zero);
+                        playedSegments = playedSegmentsOf(mpd, zero, videoSegments);
                         videoSegmentsAt = Date.now() / 1000;
                     }
                 } catch (e) {
@@ -2531,6 +2589,37 @@
                     });
                 }
                 return out;
+            }
+
+            // The segments of every video rendition of a live manifest that AdRule.PLAYED lists, by the
+            // name of their file, for what the player downloads to be known by (see played): those read,
+            // listed, and the others there.
+            function playedSegmentsOf(mpd, zero, listed) {
+                const out = new Map(listed.map(s => [nameOf(s.url), s]));
+                const now = Date.now() / 1000;
+                const top = baseOf(mpd, manifestUrl);
+                for (const period of children(mpd, 'Period')) {
+                    const start = zero + (seconds(period.getAttribute('start')) || 0);
+                    const read = new Set(Array.from(lowestVideo(period).values()).map(of => of.rep));
+                    for (const set of children(period, 'AdaptationSet')) {
+                        if (set.getAttribute('contentType') !== 'video' && !/^video\//.test(set.getAttribute('mimeType') || '')) continue;
+                        for (const rep of children(set, 'Representation')) {
+                            const height = Number(rep.getAttribute('height') || set.getAttribute('height'));
+                            if (!AdRule.PLAYED[height] || read.has(rep)) continue;
+                            const template = children(set, 'SegmentTemplate')[0] || children(rep, 'SegmentTemplate')[0];
+                            if (!template || !children(template, 'SegmentTimeline')[0]) continue;
+                            const base = baseOf(rep, baseOf(set, baseOf(period, top)));
+                            for (const s of segmentsOf(set, base, now - start, rep)) out.set(nameOf(s.url), { time: start + s.time, duration: s.duration, height });
+                        }
+                    }
+                }
+                return out;
+            }
+
+            // The name of the file at url.
+            function nameOf(url) {
+                const path = pathOf(url);
+                return path.slice(path.lastIndexOf('/') + 1);
             }
 
             // The video set and representation read for each height of a period that AdRule.BLACKS
@@ -2604,51 +2693,93 @@
                 return later < 0 || (later < SEGMENT_LATER && Date.now() / 1000 - miss.at >= SEGMENT_AGAIN_S * 2 ** later);
             }
 
+            // A segment the player downloaded itself, from url, whose bytes are data, all of it or its
+            // first ones: in the video, its blacks tell where to read (see planned). Never throws.
+            function played(url, data) {
+                try {
+                    if (!separating || !data) return;
+                    const s = playedSegments.get(nameOf(url));
+                    if (!s) return;
+                    const sizes = AdRule.frameSizes(data instanceof Uint8Array ? data : new Uint8Array(data));
+                    if (sizes === null || sizes.length === 0) return;
+                    for (const e of AdRule.separatorEnds(sizes, s.time, s.duration / sizes.length, AdRule.PLAYED[s.height])) heard.push(e);
+                    heardUntil = Math.max(heardUntil, s.time + s.duration);
+                    heardSegments++;
+                    heard = heard.filter(e => e >= heardUntil - 2 * SEPARATED_FAR_S);
+                } catch (e) {
+                    // Without them, all is read about the playhead.
+                }
+            }
+
             // The blacks around the playhead (at, with the live point at end, s since 1970), read where
-            // not known yet, and the breaks they make. One that cannot be read has none, which ends a
-            // break rather than making one, and is asked for again (see readAgain).
+            // not known yet, and the breaks they make: all about it where it comes, then about those the
+            // player finds in what it downloads (see planned), as far as a run of them goes on. One that
+            // cannot be read has none, which ends a break rather than making one, and is asked for again
+            // at the next looks (see readAgain).
             async function readSeparators(at, end, mine) {
                 const from = at - SEPARATED_FAR_S;
                 const newest = videoSegments.reduce((most, s) => Math.max(most, s.time + s.duration), -Infinity);
                 const fresh = newest + (Date.now() / 1000 - videoSegmentsAt) - SEGMENT_FRESH_S;
                 const to = Math.min(end - SEGMENT_NOT_YET_S, fresh, at + SEPARATED_FAR_S);
-                const todo = videoSegments.filter(s => (!whole || s.height === WHOLE_HEIGHT) && s.time + s.duration > from && s.time < to &&
-                    (!blacks.has(s.key) || readAgain(blackMisses.get(s.key))));
-                const got = await each(todo, whole ? WHOLE_AT_ONCE : AT_ONCE, blacksOf);
-                if (mine !== playing) return;
-                // Every read refused, and part of a segment cannot be read here: the lowest rendition's
-                // are read whole from the next look.
-                const refused = await partRefused(todo, got);
-                if (mine !== playing) return;
-                if (refused) {
-                    whole = true;
-                    readFailures += todo.length;
-                    readFailure = 'TypeError';
-                    separatorsState = 'segments ' + blacks.size + ', whole ' + WHOLE_HEIGHT + 'p next, failed ' + readFailures + ' (' + readFailure + ')';
-                    return;
-                }
-                todo.forEach((s, i) => {
-                    const failed = typeof got[i] === 'string';
-                    if (failed) {
-                        blackMisses.set(s.key, { times: (blackMisses.has(s.key) ? blackMisses.get(s.key).times : 0) + 1, at: Date.now() / 1000 });
-                        readFailures++;
-                        readFailure = got[i];
-                    } else {
-                        blackMisses.delete(s.key);
+                // Come there by a seek, or at the first look: not where it was a look ago, nor as far on
+                // as it could have played since.
+                const now = Date.now() / 1000;
+                const came = lastAt === null || at < lastAt - SEEK_S || at > lastAt + (now - lastLookAt) + SEEK_S;
+                lastAt = at;
+                lastLookAt = now;
+                livePlaces = planned(livePlaces, heardUntil >= at + PLAYED_AHEAD_S ? heard : null, at, came);
+                const known = () => {
+                    const out = [];
+                    for (const read of blacks.values()) for (const e of read.ends) out.push(e);
+                    return out;
+                };
+                const tried = new Set();
+                for (;;) {
+                    const todo = videoSegments.filter(s => (!whole || s.height === WHOLE_HEIGHT) && s.time + s.duration > from && s.time < to &&
+                        !tried.has(s.key) && livePlaces.some(p => s.time + s.duration > p[0] && s.time < p[1]) &&
+                        (!blacks.has(s.key) || readAgain(blackMisses.get(s.key))));
+                    todo.forEach(s => tried.add(s.key));
+                    if (todo.length > 0) {
+                        const got = await each(todo, whole ? WHOLE_AT_ONCE : AT_ONCE, blacksOf);
+                        if (mine !== playing) return;
+                        // Every read refused, and part of a segment cannot be read here: the lowest
+                        // rendition's are read whole from the next look.
+                        const refused = await partRefused(todo, got);
+                        if (mine !== playing) return;
+                        if (refused) {
+                            whole = true;
+                            readFailures += todo.length;
+                            readFailure = 'TypeError';
+                            separatorsState = 'segments ' + blacks.size + ', whole ' + WHOLE_HEIGHT + 'p next, failed ' + readFailures + ' (' + readFailure + ')';
+                            return;
+                        }
+                        todo.forEach((s, i) => {
+                            const failed = typeof got[i] === 'string';
+                            if (failed) {
+                                blackMisses.set(s.key, { times: (blackMisses.has(s.key) ? blackMisses.get(s.key).times : 0) + 1, at: Date.now() / 1000 });
+                                readFailures++;
+                                readFailure = got[i];
+                            } else {
+                                blackMisses.delete(s.key);
+                            }
+                            blacks.set(s.key, { time: s.time, ends: failed ? [] : got[i] });
+                        });
                     }
-                    blacks.set(s.key, { time: s.time, ends: failed ? [] : got[i] });
-                });
+                    const wider = widened(livePlaces, known(), from, to);
+                    if (wider.every((p, k) => p[0] === livePlaces[k][0] && p[1] === livePlaces[k][1])) break;
+                    livePlaces = wider;
+                }
                 // A break longer than the reach keeps its start: what is read stays twice as long.
                 for (const k of Array.from(blacks.keys())) {
                     if (blacks.get(k).time >= at - 2 * SEPARATED_FAR_S) continue;
                     blacks.delete(k);
                     blackMisses.delete(k);
                 }
-                const ends = [];
-                for (const read of blacks.values()) for (const e of read.ends) ends.push(e);
+                const ends = known();
                 separated = AdRule.separatedBreaks(ends);
                 separatorsState = 'segments ' + blacks.size + (whole ? ' whole ' + WHOLE_HEIGHT + 'p' : '') + ', blacks ' + ends.length +
-                    ', breaks ' + separated.length + (readFailures > 0 ? ', failed ' + readFailures + ' (' + readFailure + ')' : '');
+                    ', breaks ' + separated.length + (readFailures > 0 ? ', failed ' + readFailures + ' (' + readFailure + ')' : '') +
+                    (heardSegments > 0 ? ', played ' + heardSegments : '');
             }
 
             // What each picture of a live channel has of its logo, read where it is not known yet, for
@@ -2955,7 +3086,7 @@
                 return out;
             }
 
-            return { load, tick, skip, report };
+            return { load, tick, skip, report, played };
         }
         // </ad-skip>
 
@@ -3633,6 +3764,12 @@
                     timeout: 30000
                 };
                 playbackConfig.segmentRequestRetryLimit = 5;
+                // What the player downloads itself tells the ad break search where to read (see played):
+                // the request is Shaka's, which names the segment.
+                playbackConfig.segmentHandler = (data, info, request) => {
+                    if (request && request.uris && request.uris.length > 0) adSkip.played(request.uris[0], data);
+                    return data;
+                };
                 playbackConfig.shakaConfig = {
                     streaming: {
                         // VOD/replay/recording buffers far ahead so a Chromecast-side network drop

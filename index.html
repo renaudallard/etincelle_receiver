@@ -2024,6 +2024,9 @@
             let recordedSeparated = [];
             let recordedState = 'none';
             let wanted = null;
+            // What the sender says of the recording loaded: the service's sheets of its pictures, for
+            // one with none in its stream ({interval, first, last, across, urls}, or null).
+            let recordingSheets = null;
             // The searches of the recording loaded that failed, for each to wait twice as long as the one before.
             let recordingFails = 0;
             const known = new Map();
@@ -2105,6 +2108,7 @@
                     separating = nowLive && !!(customData && customData.separated_breaks === true);
                     // Only what the sender says is a recording is searched: a replay has no adverts.
                     const record = !nowLive && !!(customData && customData.recording) && newKey !== null;
+                    recordingSheets = record ? sheetsOf(customData.sheets) : null;
                     // The same stream loaded again, as after a break in the connection: all is kept,
                     // but a search that failed is made again.
                     if (newKey !== null && newKey === key && nowLive === live) {
@@ -2157,6 +2161,19 @@
                 } catch (e) {
                     recordedState = 'error';
                 }
+            }
+
+            // The sheets of pictures a sender gives for a recording, checked: {interval (s), first and
+            // last (the indices of its own pictures, counted from the first of the first sheet), across
+            // (the pictures in a sheet's single row), urls}; null when they are not that.
+            function sheetsOf(given) {
+                if (!given || typeof given !== 'object') return null;
+                const { interval, first, last, across, urls } = given;
+                const whole = n => Number.isInteger(n) && n >= 0;
+                if (!(typeof interval === 'number' && interval > 0 && interval <= 600) || !whole(first) || !whole(last) || first > last ||
+                    !Number.isInteger(across) || across < 1 || across > 100 || !Array.isArray(urls) || urls.length === 0 ||
+                    urls.length > MAX_STRIPS || !urls.every(u => typeof u === 'string' && u.indexOf('https://') === 0)) return null;
+                return { interval, first, last, across, urls: urls.slice() };
             }
 
             // Runs work on each item, atOnce at a time; resolves with what each gave, in order.
@@ -2313,6 +2330,21 @@
                 return out;
             }
 
+            // Where a period's video begins in the time of its segments, in s: the
+            // presentationTimeOffset of its template, which the service's sheets of pictures of a
+            // recording count from too (195.84 to 299.52 s in November 2026, none on the oldest).
+            function mediaStart(period) {
+                for (const s of children(period, 'AdaptationSet')) {
+                    if (s.getAttribute('contentType') !== 'video' && !/^video\//.test(s.getAttribute('mimeType') || '')) continue;
+                    const r = children(s, 'Representation')[0];
+                    const t = children(s, 'SegmentTemplate')[0] || (r && children(r, 'SegmentTemplate')[0]);
+                    if (!t) continue;
+                    const start = Number(t.getAttribute('presentationTimeOffset') || 0) / Number(t.getAttribute('timescale') || 1);
+                    return start > 0 && isFinite(start) ? start : 0;
+                }
+                return 0;
+            }
+
             // The breaks the captions of a recording give away; null when they say nothing. Throws
             // when too many could not be read.
             async function captionsOf(segments, mine) {
@@ -2343,11 +2375,15 @@
             }
 
             // The breaks the logo of a recording gives away, from its strips of across by down
-            // thumbnails; null when it has none. Throws when a strip wanted could not be read.
-            async function logoOf(strips, across, down, mine) {
+            // thumbnails, each {time, duration, url}, of which only those listed(index) are its own;
+            // null when it has none. Throws when a strip wanted could not be read. Every other strip
+            // is read first, then those next to one with the logo gone, a break being longer than
+            // one; all of them where whole.
+            async function logoOf(strips, across, down, mine, listed, whole) {
                 // A strip is a single row of pictures on this service; another layout is left alone.
                 if (strips.length === 0 || strips.length > MAX_STRIPS || down !== 1 || !(across > 0)) return null;
                 const perStrip = across;
+                const step = strips[0].duration / perStrip;
                 const track = AdRule.track(strips.length * perStrip, PICTURE_WIDTH, PICTURE_HEIGHT);
                 const give = async wanted => {
                     const read = await each(wanted, 1, async i => {
@@ -2357,15 +2393,15 @@
                         if (data === null && mine === playing) data = await pixels(strips[i].url, across * PICTURE_WIDTH, PICTURE_HEIGHT);
                         if (data === null) return false;
                         for (let k = 0; k < perStrip; k++) {
-                            track.add(i * perStrip + k, lumaOf(data, across * PICTURE_WIDTH, k * PICTURE_WIDTH));
+                            if (listed(i * perStrip + k)) track.add(i * perStrip + k, lumaOf(data, across * PICTURE_WIDTH, k * PICTURE_WIDTH));
                         }
                         return true;
                     });
                     return read.every(ok => ok);
                 };
-                const indices = strips.map((s, i) => i);
-                // Every other strip first, then those next to one with the logo gone.
-                if (!await give(indices.filter(i => i % 2 === 0))) throw new Error('thumbnails unread');
+                // Only strips that hold some of its own pictures.
+                const indices = strips.map((s, i) => i).filter(i => Array.from({ length: perStrip }, (x, k) => i * perStrip + k).some(listed));
+                if (!await give(whole ? indices : indices.filter(i => i % 2 === 0))) throw new Error('thumbnails unread');
                 const without = track.gone();
                 if (without === null) return null;
                 const suspect = strip => {
@@ -2373,8 +2409,11 @@
                     for (let i = strip * perStrip; i < (strip + 1) * perStrip; i++) if (without[i]) return true;
                     return false;
                 };
-                if (!await give(indices.filter(i => i % 2 === 1 && (suspect(i - 1) || suspect(i + 1))))) throw new Error('thumbnails unread');
-                return track.breaks(strips[0].time, strips[0].duration / perStrip);
+                if (!whole && !await give(indices.filter(i => i % 2 === 1 && (suspect(i - 1) || suspect(i + 1))))) throw new Error('thumbnails unread');
+                // The logo is seen back up to a picture after it is: what guesses leave of the adverts
+                // was made for pictures STEP_S apart, and is kept so where they are further apart.
+                const late = Math.max(0, step - STEP_S);
+                return (track.breaks(strips[0].time, step) || []).map(b => [b[0], b[1] - late]).filter(b => b[1] > b[0]);
             }
 
             async function searchRecording(url, name, mine) {
@@ -2401,18 +2440,29 @@
                     const base = baseOf(periods[0], baseOf(mpd, url));
                     let captions = null;
                     let logoBreaks = null;
+                    let imaged = false;
                     for (const set of children(periods[0], 'AdaptationSet')) {
                         const representation = children(set, 'Representation')[0];
                         const mime = set.getAttribute('mimeType') || (representation && representation.getAttribute('mimeType')) || '';
                         const kind = set.getAttribute('contentType') || mime.split('/')[0];
                         if (kind === 'text' && captions === null) {
                             captions = await captionsOf(segmentsOf(set, base, total), mine);
-                        } else if (kind === 'image' && logoBreaks === null) {
+                        } else if (kind === 'image' && !imaged) {
+                            imaged = true;
                             const tiles = children(set, 'EssentialProperty').concat(representation ? children(representation, 'EssentialProperty') : [])
                                 .filter(p => /thumbnail_tile$/.test(p.getAttribute('schemeIdUri') || ''))[0];
                             const layout = /^(\d+)x(\d+)$/.exec(tiles ? (tiles.getAttribute('value') || '') : '');
-                            if (layout) logoBreaks = await logoOf(segmentsOf(set, base, total), Number(layout[1]), Number(layout[2]), mine);
+                            if (layout) logoBreaks = await logoOf(segmentsOf(set, base, total), Number(layout[1]), Number(layout[2]), mine, () => true, false);
                         }
+                        if (mine !== playing) return;
+                    }
+                    // An older recording has no pictures in its stream, but the service has sheets of
+                    // them, timed from the start of its video, before what the recording keeps of it.
+                    const sheets = imaged ? null : recordingSheets;
+                    if (sheets !== null) {
+                        const start = mediaStart(periods[0]);
+                        const strips = sheets.urls.map((u, k) => ({ time: k * sheets.across * sheets.interval - start, duration: sheets.across * sheets.interval, url: u }));
+                        logoBreaks = await logoOf(strips, sheets.across, 1, mine, i => i >= sheets.first && i <= sheets.last, true);
                         if (mine !== playing) return;
                     }
                     const breaks = AdRule.combine(captions, logoBreaks).filter(b => b[0] > 0 && b[1] < total);
@@ -2422,7 +2472,7 @@
                     if (mine !== playing) return;
                     recorded = breaks;
                     recordedState = 'found ' + breaks.length + ' (captions ' + (captions === null ? 'none' : captions.length) +
-                        ', logo ' + (logoBreaks === null ? 'none' : logoBreaks.length) + ')';
+                        ', logo ' + (logoBreaks === null ? 'none' : logoBreaks.length) + (sheets !== null ? ' from sheets' : '') + ')';
                     // Then the blacks between the adverts, read about those breaks only.
                     await separate(found, mine);
                 } catch (e) {

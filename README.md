@@ -57,8 +57,12 @@ the native Molotov streamer is unavailable.
   pill in a break by the blacks goes as far as the logo guess around it when
   that ends later); and in a
   recording (what the sender says is one, with `recording` in
-  the `customData`), from its thumbnail strips the same way and from its
-  captions, once it plays, and again five minutes later if the network cut
+  the `customData`), from its thumbnail strips the same way, or for an older
+  one with none in its stream from the sheets of pictures the service keeps
+  of it, which the sender gives as `sheets` (each picture timed from the start
+  of its video, the manifest's presentationTimeOffset, and a guess from them
+  ending as much sooner as they are further apart than four seconds), and from
+  its captions, once it plays, and again five minutes later if the network cut
   that short, then from the blacks between its adverts, read only about the
   breaks those give (in the 270 and 540 line renditions, or the whole 270 line
   segments where part of one cannot be read): a break they give counts only

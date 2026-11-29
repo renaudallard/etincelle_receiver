@@ -2762,9 +2762,9 @@
             // not known yet, and the breaks they make: all about it where it comes, then about those the
             // player finds in what it downloads (see planned), as far as a run of them goes on. One that
             // cannot be read has none, which ends a break rather than making one, and is asked for again
-            // at the next looks (see readAgain). wall is when at was read (s since 1970), ranges what the
-            // player had read by then.
-            async function readSeparators(at, end, wall, ranges, mine) {
+            // at the next looks (see readAgain). wall is when at was read (s since 1970), seen what the
+            // player had read by the look before.
+            async function readSeparators(at, end, wall, seen, mine) {
                 const from = at - SEPARATED_FAR_S;
                 const newest = videoSegments.reduce((most, s) => Math.max(most, s.time + s.duration), -Infinity);
                 const fresh = newest + (Date.now() / 1000 - videoSegmentsAt) - SEGMENT_FRESH_S;
@@ -2778,10 +2778,9 @@
                 // What it read since does not count for that: the seek may be what had it read there.
                 const holds = rs => rs.some(r => r[0] <= at && r[1] >= at + PLAYED_AHEAD_S);
                 const covered = holds(heardRanges);
-                const came = jumped && (lastAt === null || !(covered && holds(seenRanges)));
+                const came = jumped && (lastAt === null || !(covered && holds(seen)));
                 lastAt = at;
                 lastLookAt = now;
-                seenRanges = ranges;
                 if (came) cameAt = now;
                 livePlaces = planned(livePlaces, covered ? heard : null, at, came, now - cameAt < SETTLE_S);
                 const known = () => {
@@ -3039,15 +3038,17 @@
                 looking = mine;
                 try {
                     const times = liveTimes();
-                    // What the player had read by then, for the next look to tell a seek within it.
-                    const ranges = heardRanges;
+                    // What the player had read by the look before, and by this one for the next, at the
+                    // live point too: a rewind from there is told against what it read there.
+                    const seen = seenRanges;
+                    seenRanges = heardRanges;
                     // Only behind the live point: at it there is nowhere to skip to.
                     if (times === null || times.end - times.at <= BEHIND_S) return;
                     if (Date.now() - markedAt >= MARKED_EVERY_MS && manifestUrl) {
                         markedAt = Date.now();
                         await readMarked(mine);
                     }
-                    if (separating && mine === playing) await readSeparators(times.at, times.end, times.wall, ranges, mine);
+                    if (separating && mine === playing) await readSeparators(times.at, times.end, times.wall, seen, mine);
                     if (thumbnailsUrl !== null && mine === playing) await lookForLogo(times.at, times.end, mine);
                 } catch (e) {
                     logoState = 'error: ' + String(e && e.message).slice(0, 40);

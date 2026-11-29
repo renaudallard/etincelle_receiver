@@ -1976,8 +1976,9 @@
             const PLAYED_AHEAD_S = 20;
             const PLAYED_BEHIND_S = 8;
             const SETTLE_S = 20;
-            // How many of the segments the player reads before the manifest is are kept, the newest,
-            // audio ones among them: those about where a seek from the live point lands.
+            // How many of the segments the player reads that the manifest as last read does not list yet
+            // are kept for its next read, the newest, audio ones among them: before the first read, those
+            // about where a seek from the live point lands, and at the live point, those read since the last.
             const EARLY_MOST = 64;
             const SEEK_S = 5;
             // Segments are read up to this close to the live point, and none that starts closer than
@@ -2076,7 +2077,8 @@
             let heard = [];
             let heardRanges = [];
             let lastHeard = -Infinity;
-            // The newest segments the player read before the manifest was, by name with their frame sizes.
+            // The newest segments the player read that the manifest as last read does not list yet, by
+            // name with their frame sizes.
             let playedEarly = [];
             let heardSegments = 0;
             let playedSegments = new Map();
@@ -2585,11 +2587,12 @@
                         videoSegments = videoSegmentsOf(mpd, zero);
                         playedSegments = playedSegmentsOf(mpd, zero, videoSegments);
                         videoSegmentsAt = Date.now() / 1000;
-                        for (const early of playedEarly) {
+                        // Those it lists now are taken in, the others kept for the next read.
+                        playedEarly = playedEarly.filter(early => {
                             const s = playedSegments.get(early.name);
                             if (s) took(s, early.sizes);
-                        }
-                        playedEarly = [];
+                            return !s;
+                        });
                     }
                 } catch (e) {
                     if (mine === playing) markedState = 'error: ' + String(e && e.message).slice(0, 40);
@@ -2722,7 +2725,7 @@
 
             // A segment the player downloaded itself, from url, whose bytes are data, all of it or its
             // first ones: in the video, its blacks tell where to read (see planned). The newest of those
-            // read before the manifest are taken once it is. Never throws.
+            // the manifest as last read does not list yet are taken in at its next read. Never throws.
             function played(url, data) {
                 try {
                     if (!separating || !data) return;
@@ -2732,7 +2735,7 @@
                     const s = playedSegments.get(name);
                     if (s) {
                         took(s, sizes);
-                    } else if (playedSegments.size === 0) {
+                    } else {
                         playedEarly.push({ name, sizes });
                         if (playedEarly.length > EARLY_MOST) playedEarly.shift();
                     }
@@ -3045,12 +3048,15 @@
                     // live point too: a rewind from there is told against what it read there.
                     const seen = seenRanges;
                     seenRanges = heardRanges;
-                    // Only behind the live point: at it there is nowhere to skip to.
-                    if (times === null || times.end - times.at <= BEHIND_S) return;
-                    if (Date.now() - markedAt >= MARKED_EVERY_MS && manifestUrl) {
+                    if (times === null) return;
+                    // Only behind the live point: at it there is nowhere to skip to. The manifest is read
+                    // there too while blacks are searched, for what the player reads there to be taken in.
+                    const behind = times.end - times.at > BEHIND_S;
+                    if ((behind || separating) && Date.now() - markedAt >= MARKED_EVERY_MS && manifestUrl) {
                         markedAt = Date.now();
                         await readMarked(mine);
                     }
+                    if (!behind) return;
                     if (separating && mine === playing) await readSeparators(times.at, times.end, times.wall, seen, mine);
                     if (thumbnailsUrl !== null && mine === playing) await lookForLogo(times.at, times.end, mine);
                 } catch (e) {

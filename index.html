@@ -1580,10 +1580,26 @@
                     return learnt === null ? null : gone(learnt.score, learnt.usual, given);
                 }
 
+                // Of each picture given, its share of the logo against the usual picture's, of the
+                // show's own beside it (null without one), and whether it is without the logo, as
+                // [channel, show, gone]; null for one not given. With whether the logo is the
+                // channel's and STRONG_LOGO strong at least. Null as for logo().
+                function pictures() {
+                    const learnt = learn();
+                    if (learnt === null) return null;
+                    const flags = gone(learnt.score, learnt.usual, given);
+                    const show = learnt.lower;
+                    return {
+                        strong: learnt.corner < UPPER && learnt.strength >= STRONG_LOGO,
+                        each: given.map((g, i) => (g ? [learnt.score[i] / learnt.usual, show ? show.score[i] / show.usual : null, flags[i]] : null)),
+                    };
+                }
+
                 return {
                     add,
                     logo,
                     gone: flags,
+                    pictures,
                     breaks: (first, step) => {
                         const learnt = learn();
                         if (learnt === null) return null;
@@ -1757,6 +1773,27 @@
             const SEP_GAP_S = 60;
             const SEP_WIDE_GAP_S = 100;
             const SEP_PART = 3;
+            // A recording's break by its blacks counts where its pictures have the logo away from
+            // BREAK_GONE of those in it at least: in 178 recordings in November 2026 the lowest had
+            // 42 % (advertisers' logos in the corner). Its edges are then where the programme stops
+            // and comes back in the pictures: a picture is the programme with GONE of the logos the
+            // usual picture has (the mean of the channel's and of the show's own beside it), and the
+            // middle one of the RUN from it BACK, as one alone may be an advertiser's logo. Where it
+            // stops is told so only from a channel's logo learnt STRONG_LOGO strong at least, and
+            // where it comes back WEAK_EARLY pictures sooner from a weaker one, which flickers: on M6,
+            // 6 of 25 skips landed up to 8 s into the programme without. Every edge so placed was
+            // checked on the pictures: on the cards before and after the adverts, or a picture late
+            // before them and early after them, once a dark picture before them (4 s); on TFX the
+            // programme comes back with no logo for 12 to 20 s, so the sender says where to place.
+            const BREAK_GONE = 0.25;
+            const BACK = 0.7;
+            const RUN = 5;
+            const STRONG_LOGO = 40;
+            const WEAK_EARLY = 2;
+            // A break placed by its pictures must have the logo away within this long of its second
+            // black: then that black is in the adverts, not one of the programme's that the run of
+            // blacks took in. Adverts with a brand in the logo's corner kept it at most 16 s.
+            const AWAY_WITHIN_S = 24;
             // The most bytes a segment's header is read to, and the most frames it may list.
             const MOOF_MAX = 65536;
             const MOST_FRAMES = 10000;
@@ -1905,7 +1942,92 @@
                 return guesses.filter(g => g[0] < s[1] && g[1] > s[1]).reduce((end, g) => Math.max(end, g[1]), s[1]);
             }
 
-            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
+            // Whether the RUN pictures from k on (dir 1), or up to k (dir -1), are the programme (see
+            // BACK); null when one of them was not read or is past either end. Each picture is [time,
+            // its share of the channel's logo, of the show's own or null, gone], shares null when it
+            // was not read.
+            function programme(pictures, k, dir) {
+                const from = dir > 0 ? k : k - RUN + 1;
+                if (from < 0 || from + RUN > pictures.length) return null;
+                const run = pictures.slice(from, from + RUN);
+                if (run.some(p => p[1] === null)) return null;
+                const both = p => (p[2] === null ? p[1] : (p[1] + p[2]) / 2);
+                return both(pictures[k]) >= GONE && run.map(both).sort((x, y) => x - y)[RUN >> 1] >= BACK;
+            }
+
+            // The break s by the blacks between its adverts placed by the pictures of its recording
+            // (as programme() has them, in order, none outside the recording): from the picture after
+            // the last of the programme before it, to the picture before the first of the programme
+            // after it, walked back over those with either logo, but not past the first after its
+            // second black, as its blacks may run on into the programme's. Each null where the
+            // pictures do not tell, as at the end of a recording. With the share of its pictures
+            // without the logo, how many it has, and how long after its second black the first of
+            // them without the logo comes.
+            function placed(s, pictures) {
+                const core = pictures.filter(p => p[1] !== null && p[0] >= s[0] && p[0] <= s[1]);
+                const away = core.filter(p => p[3]).map(p => p[0] - s[0]).concat([Infinity])[0];
+                let from = null;
+                for (let k = pictures.findIndex(p => p[0] >= s[0]) - 1; k >= 0; k--) {
+                    const is = programme(pictures, k, -1);
+                    if (is === null) break;
+                    if (is) {
+                        from = pictures[k + 1][0];
+                        break;
+                    }
+                }
+                let to = null;
+                const floor = pictures.findIndex(p => p[0] > s[0]);
+                let k = pictures.findIndex(p => p[0] > s[1]);
+                let is = k > 0 ? programme(pictures, k, 1) : null;
+                while (is === false) is = programme(pictures, ++k, 1);
+                if (is) {
+                    const either = p => (p[2] === null ? p[1] : Math.max(p[1], p[2]));
+                    while (k - 1 > floor && pictures[k - 1][1] !== null && either(pictures[k - 1]) >= GONE) k--;
+                    if (pictures[k - 1][1] !== null) to = pictures[k - 1][0];
+                }
+                return { from, to, gone: core.filter(p => p[3]).length / Math.max(1, core.length), seen: core.length, away };
+            }
+
+            // The breaks of separated (see separatedBreaks) in a recording that count. Where place, by
+            // its pictures, step s apart, the logo learnt strong or not: where they have it away from
+            // BREAK_GONE of those in it, within AWAY_WITHIN_S of its second black, and the programme
+            // comes back after it, placed by them as from and to (see placed): from where the
+            // programme stops when the logo is strong, else from its second black, to where it comes
+            // back, WEAK_EARLY pictures sooner when the logo is not strong. Otherwise where it lies
+            // within one of guesses by the captions and pictures: its blacks may run on into those of
+            // the programme, and only its pictures can tell where it ends.
+            function recordingSeparated(separated, guesses, pictures, step, strong, place) {
+                const out = [];
+                for (const s of separated) {
+                    const p = place && pictures !== null ? placed(s, pictures) : null;
+                    const from = p === null ? null : strong && p.from !== null ? p.from : s[0];
+                    const to = p === null || p.to === null ? null : p.to - (strong ? 0 : WEAK_EARLY * step);
+                    if (p !== null && p.seen > 0 && p.gone >= BREAK_GONE && p.away <= AWAY_WITHIN_S && to !== null && to > from) {
+                        out.push(Object.assign([s[0], s[1]], { first: s.first, from, to }));
+                    } else if (guesses.some(b => b[0] <= s[0] && s[1] <= b[1])) {
+                        out.push(s);
+                    }
+                }
+                return out;
+            }
+
+            // The stretches of a recording where its pictures (as programme() has them) have the
+            // logo away least of them in a row or more, as [start, end].
+            function away(pictures, least) {
+                const out = [];
+                let run = [];
+                for (const p of pictures.concat([[Infinity, null, null, false]])) {
+                    if (p[1] !== null && p[3]) {
+                        run.push(p[0]);
+                        continue;
+                    }
+                    if (run.length >= least) out.push([run[0], run[run.length - 1]]);
+                    run = [];
+                }
+                return out;
+            }
+
+            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
         })();
         // </ad-rule>
 
@@ -2005,6 +2127,10 @@
             // A recording's blacks between its adverts are told only when all but one in this many of
             // the segments read for them could be read: one that cannot be read could hide a black.
             const RECORDING_MISSED_IN = 10;
+            // A recording's blacks are read too where this many of its pictures in a row have the logo
+            // away: one alone is a bright scene more often than a break, and every break of 178
+            // recordings in November 2026 had more.
+            const AWAY_LEAST = 2;
             // What is asked of the network and does not come is given up on after this long.
             const TIMEOUT_MS = 20000;
             // Pictures are read at half their size, which the logo survives.
@@ -2018,15 +2144,17 @@
             let manifestUrl = null;
             let thumbnailsUrl = null;
             // A recording's breaks, as [start, end] in its own time, by its pictures and captions, and by
-            // the blacks between its adverts within those; the search's outcome for the status; and the
-            // search still to be made, once the recording plays.
+            // the blacks between its adverts that count (see AdRule.recordingSeparated); the search's
+            // outcome for the status; and the search still to be made, once the recording plays.
             let recorded = [];
             let recordedSeparated = [];
             let recordedState = 'none';
             let wanted = null;
             // What the sender says of the recording loaded: the service's sheets of its pictures, for
-            // one with none in its stream ({interval, first, last, across, urls}, or null).
+            // one with none in its stream ({interval, first, last, across, urls}, or null), and whether
+            // its breaks are placed by its pictures, which were seen to be right on its channel.
             let recordingSheets = null;
+            let placing = false;
             // The searches of the recording loaded that failed, for each to wait twice as long as the one before.
             let recordingFails = 0;
             const known = new Map();
@@ -2109,6 +2237,7 @@
                     // Only what the sender says is a recording is searched: a replay has no adverts.
                     const record = !nowLive && !!(customData && customData.recording) && newKey !== null;
                     recordingSheets = record ? sheetsOf(customData.sheets) : null;
+                    placing = record && customData.placed_breaks === true;
                     // The same stream loaded again, as after a break in the connection: all is kept,
                     // but a search that failed is made again.
                     if (newKey !== null && newKey === key && nowLive === live) {
@@ -2374,12 +2503,14 @@
                 return AdRule.captionBreaks(spoken, segments[0].time, segments[0].duration);
             }
 
-            // The breaks the logo of a recording gives away, from its strips of across by down
-            // thumbnails, each {time, duration, url}, of which only those listed(index) are its own;
-            // null when it has none. Throws when a strip wanted could not be read. Every other strip
-            // is read first, then those next to one with the logo gone, a break being longer than
-            // one; all of them where whole.
-            async function logoOf(strips, across, down, mine, listed, whole) {
+            // What the pictures of a recording total s long give away, from its strips of across by
+            // down thumbnails, each {time, duration, url}, of which only those listed(index) are its
+            // own: the breaks its logo gives away, and each picture within the recording as
+            // AdRule.placed has them, with how far apart they are and whether the logo is strong.
+            // Null when it has none, or no logo stands out. Throws when a strip wanted could not be
+            // read. Every other strip is read first, then those next to one with the logo gone, a break
+            // being longer than one; all of them where whole.
+            async function picturesOf(strips, across, down, total, mine, listed, whole) {
                 // A strip is a single row of pictures on this service; another layout is left alone.
                 if (strips.length === 0 || strips.length > MAX_STRIPS || down !== 1 || !(across > 0)) return null;
                 const perStrip = across;
@@ -2410,20 +2541,28 @@
                     return false;
                 };
                 if (!whole && !await give(indices.filter(i => i % 2 === 1 && (suspect(i - 1) || suspect(i + 1))))) throw new Error('thumbnails unread');
+                const seen = track.pictures();
+                if (seen === null) return null;
+                const pictures = [];
+                seen.each.forEach((p, i) => {
+                    const time = strips[0].time + i * step;
+                    if (time >= 0 && time <= total) pictures.push(p === null ? [time, null, null, false] : [time, p[0], p[1], p[2]]);
+                });
                 // The logo is seen back up to a picture after it is: what guesses leave of the adverts
                 // was made for pictures STEP_S apart, and is kept so where they are further apart.
                 const late = Math.max(0, step - STEP_S);
-                return (track.breaks(strips[0].time, step) || []).map(b => [b[0], b[1] - late]).filter(b => b[1] > b[0]);
+                const breaks = (track.breaks(strips[0].time, step) || []).map(b => [b[0], b[1] - late]).filter(b => b[1] > b[0]);
+                return { breaks, pictures, step, strong: seen.strong };
             }
 
             async function searchRecording(url, name, mine) {
                 if (known.has(name)) {
                     const was = known.get(name);
                     recorded = was.breaks;
-                    recordedSeparated = was.separated || [];
+                    recordedSeparated = was.blacks === null ? [] : counted(was);
                     recordedState = 'known';
                     // Its blacks, when they could not be read or their search was cut short: read again.
-                    if (was.separated === null) await separate(was, mine);
+                    if (was.blacks === null) await separate(was, mine);
                     return;
                 }
                 recordedState = 'searching';
@@ -2439,7 +2578,7 @@
                     }
                     const base = baseOf(periods[0], baseOf(mpd, url));
                     let captions = null;
-                    let logoBreaks = null;
+                    let seen = null;
                     let imaged = false;
                     for (const set of children(periods[0], 'AdaptationSet')) {
                         const representation = children(set, 'Representation')[0];
@@ -2452,7 +2591,9 @@
                             const tiles = children(set, 'EssentialProperty').concat(representation ? children(representation, 'EssentialProperty') : [])
                                 .filter(p => /thumbnail_tile$/.test(p.getAttribute('schemeIdUri') || ''))[0];
                             const layout = /^(\d+)x(\d+)$/.exec(tiles ? (tiles.getAttribute('value') || '') : '');
-                            if (layout) logoBreaks = await logoOf(segmentsOf(set, base, total), Number(layout[1]), Number(layout[2]), mine, () => true, false);
+                            // All of them where its breaks are placed, which takes the pictures on
+                            // both sides of each.
+                            if (layout) seen = await picturesOf(segmentsOf(set, base, total), Number(layout[1]), Number(layout[2]), total, mine, () => true, placing);
                         }
                         if (mine !== playing) return;
                     }
@@ -2462,18 +2603,19 @@
                     if (sheets !== null) {
                         const start = mediaStart(periods[0]);
                         const strips = sheets.urls.map((u, k) => ({ time: k * sheets.across * sheets.interval - start, duration: sheets.across * sheets.interval, url: u }));
-                        logoBreaks = await logoOf(strips, sheets.across, 1, mine, i => i >= sheets.first && i <= sheets.last, true);
+                        seen = await picturesOf(strips, sheets.across, 1, total, mine, i => i >= sheets.first && i <= sheets.last, true);
                         if (mine !== playing) return;
                     }
+                    const logoBreaks = seen === null ? null : seen.breaks;
                     const breaks = AdRule.combine(captions, logoBreaks).filter(b => b[0] > 0 && b[1] < total);
-                    const found = { breaks, separated: null, period: periods[0], base, total };
+                    const found = { breaks, blacks: null, pictures: seen && seen.pictures, step: seen && seen.step, strong: !!seen && seen.strong, period: periods[0], base, total };
                     known.set(name, found);
                     if (known.size > 20) known.delete(known.keys().next().value);
                     if (mine !== playing) return;
                     recorded = breaks;
                     recordedState = 'found ' + breaks.length + ' (captions ' + (captions === null ? 'none' : captions.length) +
                         ', logo ' + (logoBreaks === null ? 'none' : logoBreaks.length) + (sheets !== null ? ' from sheets' : '') + ')';
-                    // Then the blacks between the adverts, read about those breaks only.
+                    // Then the blacks between the adverts, read about those breaks and where the logo is away.
                     await separate(found, mine);
                 } catch (e) {
                     // Not remembered: asked again a while later while it plays, less and less often, as the
@@ -2488,25 +2630,35 @@
                 }
             }
 
-            // The blacks between the adverts of a recording, about the breaks known has of it (found): kept
-            // once read, left to be read again at its next load when they could not be.
+            // The blacks between the adverts of a recording (found as known has it), read about its
+            // guessed breaks, and where its breaks are placed by its pictures, where they have the logo
+            // away AWAY_LEAST in a row or more, as a break with none guessed has: kept once read, left
+            // to be read again at its next load when they could not be.
             async function separate(found, mine) {
-                if (found.breaks.length === 0) {
-                    found.separated = [];
+                const places = found.breaks.concat(placing && found.pictures !== null ? AdRule.away(found.pictures, AWAY_LEAST) : []);
+                if (places.length === 0) {
+                    found.blacks = [];
                     return;
                 }
-                const separated = await recordingBlacks(found.period, found.base, found.total, found.breaks, mine);
-                if (separated === null) return;
-                found.separated = separated;
-                if (mine === playing) recordedSeparated = separated;
+                const blacks = await recordingBlacks(found.period, found.base, found.total, places, mine);
+                if (blacks === null) return;
+                found.blacks = blacks;
+                if (mine !== playing) return;
+                recordedSeparated = counted(found);
+                separatorsState += ', breaks ' + recordedSeparated.length + ' (placed ' + recordedSeparated.filter(b => b.to !== undefined).length + ')';
             }
 
-            // The breaks the blacks between the adverts of a recording give within its breaks guessed from
-            // the pictures and captions (only those count: blacks in a programme, on a channel with none
-            // between its adverts, make none), by place in it; null when too many could not be read to
-            // tell. Read about those breaks only, from the lowest rendition of each height AdRule.BLACKS
-            // lists, or from the whole segments of the lowest where part of one cannot be read.
-            async function recordingBlacks(period, base, total, guessed, mine) {
+            // The breaks by the blacks between its adverts that count in the recording found, placed by
+            // its pictures where the sender says they are right on its channel (see AdRule.recordingSeparated).
+            function counted(found) {
+                return AdRule.recordingSeparated(found.blacks, found.breaks, found.pictures, found.step, found.strong, placing);
+            }
+
+            // The breaks the blacks between the adverts of a recording give, by place in it, about the
+            // stretches about; null when too many could not be read to tell. Read from the lowest
+            // rendition of each height AdRule.BLACKS lists, or from the whole segments of the lowest
+            // where part of one cannot be read.
+            async function recordingBlacks(period, base, total, about, mine) {
                 const segments = [];
                 lowestVideo(period).forEach((of, height) => {
                     for (const s of segmentsOf(of.set, baseOf(of.rep, baseOf(of.set, base)), total, of.rep)) {
@@ -2518,7 +2670,7 @@
                 // As far beyond each break as a run of blacks reaches, so that one across its edge is read
                 // whole, then further while one is found near an edge (see widened).
                 const reach = AdRule.SEP_WIDE_GAP_S;
-                let places = guessed.map(b => [Math.max(0, b[0] - reach), Math.min(total, b[1] + reach)]);
+                let places = about.map(b => [Math.max(0, b[0] - reach), Math.min(total, b[1] + reach)]);
                 const ends = () => {
                     const out = [];
                     read.forEach(g => { if (typeof g !== 'string') out.push(...g); });
@@ -2554,9 +2706,7 @@
                 separatorsState = 'segments ' + counted.length + (whole ? ' whole ' + WHOLE_HEIGHT + 'p' : '') + ', blacks ' + found.length +
                     (failed > 0 ? ', failed ' + failed : '');
                 if (failed * RECORDING_MISSED_IN > counted.length) return null;
-                const within = AdRule.separatedBreaks(found).filter(s => guessed.some(b => b[0] <= s[0] && s[1] <= b[1]));
-                separatorsState += ', breaks ' + within.length;
-                return within;
+                return AdRule.separatedBreaks(found);
             }
 
             // The stretches read for their blacks, places, once those ends are known: each edge with a
@@ -3130,13 +3280,17 @@
                         }
                         const early = b => [b[0], b[1] - GUESS_EARLY_S];
                         if (!live) {
-                            // The blacks between the adverts first, whose ends are in them, then the
-                            // pictures and captions, to some seconds before where they end, or to the
-                            // end of those blacks when they run into them.
+                            // The blacks between the adverts first, whose ends are in them, or from where
+                            // the programme stops to where it comes back where the pictures place them;
+                            // then the pictures and captions, to some seconds before where they end, or
+                            // to the end of those blacks when they run into them, but not past where a
+                            // break so placed ends.
                             const here = b => now >= b[0] && now < b[1] - LAST_MOMENT_S;
-                            const s = recordedSeparated.filter(here)[0];
-                            const guesses = recorded.map(b => [AdRule.offeredFrom(b, recordedSeparated), AdRule.reachSeparated(early(b), recordedSeparated)[1]]);
-                            const inside = s ? [s[0], AdRule.askedEnd(s, guesses)] : guesses.filter(here)[0];
+                            const spans = recordedSeparated.map(s => (s.to === undefined ? s : Object.assign([s.from, s.to], { first: s.first, placed: true })));
+                            const capped = g => [g[0], spans.filter(s => s.placed && s[0] < g[1] && s[1] > g[0]).reduce((to, s) => Math.min(to, s[1]), g[1])];
+                            const s = spans.filter(here)[0];
+                            const guesses = recorded.map(b => capped([AdRule.offeredFrom(b, spans), AdRule.reachSeparated(early(b), spans)[1]]));
+                            const inside = s ? [s[0], s.placed ? s[1] : AdRule.askedEnd(s, guesses)] : guesses.filter(here)[0];
                             if (inside) end = inside[1];
                         } else if (!env.joining()) {
                             // Not while the stream is still joining the live point: it stands at the start
@@ -3200,6 +3354,7 @@
                     out.breaks = recorded.map(b => [Math.round(b[0]), Math.round(b[1])]);
                     out.separators = separatorsState;
                     out.separated = recordedSeparated.map(b => [Math.round(b[0]), Math.round(b[1])]);
+                    out.placed = recordedSeparated.filter(b => b.to !== undefined).map(b => [Math.round(b.from), Math.round(b.to)]);
                 }
                 return out;
             }

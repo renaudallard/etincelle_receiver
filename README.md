@@ -67,7 +67,16 @@ the native Molotov streamer is unavailable.
   breaks those give (in the 270 and 540 line renditions, or the whole 270 line
   segments where part of one cannot be read): a break they give counts only
   within one of those, and ends at its last black but one, and one of those
-  that runs into it goes on to its end, as live. Nothing is skipped
+  that runs into it goes on to its end, as live. Where the sender says the
+  pictures place its breaks, with `placed_breaks` (on Paris Première, M6 and
+  T18, where every edge so placed was checked by eye in 178 recordings), every
+  strip is read, the blacks are read too where the logo is away two pictures
+  in a row or more, and a break they give counts where the logo is away from a
+  quarter of its pictures, the first within 24 s of its second black: it then
+  runs from where the programme stops (the card before the adverts, when the
+  channel's logo stands out clearly, else its second black) to where it comes
+  back (the card after them, two pictures sooner when the logo is faint), even
+  where the run of blacks took in some of the programme's. Nothing is skipped
   unasked, and nothing is offered at
   the live point; the blacks are read up to a second before it, but never in
   the stream's newest 8 seconds. The status carries what the search is at as `customData.ad_skip`, with

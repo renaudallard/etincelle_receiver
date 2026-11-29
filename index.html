@@ -1970,9 +1970,11 @@
             // Behind the playhead where it comes, then about the blacks in what the player downloads
             // itself once what it read holds the playhead and PLAYED_AHEAD_S past it (see played and
             // planned), or all about it when that still does not SETTLE_S after it came. A playhead further
-            // than SEEK_S from where it could be a look later, out of what the player had read by the look
-            // before, came by a seek.
+            // than SEEK_S from where it could be a look later came by a seek, unless what the player had
+            // read by the look before held PLAYED_BEHIND_S behind it: a step on to the end of what it had
+            // read lands up to that much past it, the time of two looks.
             const PLAYED_AHEAD_S = 20;
+            const PLAYED_BEHIND_S = 8;
             const SETTLE_S = 20;
             // How many of the segments the player reads before the manifest is are kept, the newest,
             // audio ones among them: those about where a seek from the live point lands.
@@ -2774,11 +2776,12 @@
                 const now = wall;
                 const jumped = lastAt === null || at < lastAt - SEEK_S || at > lastAt + (now - lastLookAt) + SEEK_S;
                 // What the player read holds the playhead and enough past it. A seek within what it had
-                // read by the last look is no landing: it plays what the player told of as it read it.
-                // What it read since does not count for that: the seek may be what had it read there.
-                const holds = rs => rs.some(r => r[0] <= at && r[1] >= at + PLAYED_AHEAD_S);
-                const covered = holds(heardRanges);
-                const came = jumped && (lastAt === null || !(covered && holds(seen)));
+                // read by the last look (see PLAYED_BEHIND_S) is no landing: it plays what the player told
+                // of as it read it. What it read since does not count for that: the seek may be what had it
+                // read there.
+                const covered = heardRanges.some(r => r[0] <= at && r[1] >= at + PLAYED_AHEAD_S);
+                const before = seen.some(r => r[0] <= at - PLAYED_BEHIND_S && r[1] >= at - PLAYED_BEHIND_S);
+                const came = jumped && (lastAt === null || !(covered && before));
                 lastAt = at;
                 lastLookAt = now;
                 if (came) cameAt = now;

@@ -3403,7 +3403,10 @@
                                     return to === null ? b : Object.assign([b[0], to], { first: b.first, placed: true });
                                 }) : separated;
                                 livePlaced = spans.filter(b => b.placed).map(b => [Math.round(b[0]), Math.round(b[1])]);
-                                const guesses = found.map(b => [AdRule.offeredFrom(b, spans), AdRule.reachSeparated(early(b), spans)[1]]);
+                                // Where they are placed, a logo guess runs into blacks only once placed: the
+                                // blacks' own end may lie in the programme.
+                                const reach = placing ? spans.filter(b => b.placed) : spans;
+                                const guesses = found.map(b => [AdRule.offeredFrom(b, spans), AdRule.reachSeparated(early(b), reach)[1]]);
                                 // In the blacks of a break, as far as the logo's break it lies in, once that ends;
                                 // or where the pictures place it.
                                 const s = spans.filter(here)[0];

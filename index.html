@@ -1955,13 +1955,16 @@
             // Whether the RUN pictures from k on (dir 1), or up to k (dir -1), are the programme (see
             // BACK); null when one of them was not read or is past either end. Each picture is [time,
             // its share of the channel's logo, of the show's own or null, gone], shares null when it
-            // was not read.
+            // was not read. Looking for where it comes back, a picture without the show's own logo is
+            // told by the channel's alone: the programme that follows a break may be another one,
+            // without it, and was taken for the adverts as far as a corner of its own scored like that
+            // logo.
             function programme(pictures, k, dir) {
                 const from = dir > 0 ? k : k - RUN + 1;
                 if (from < 0 || from + RUN > pictures.length) return null;
                 const run = pictures.slice(from, from + RUN);
                 if (run.some(p => p[1] === null)) return null;
-                const both = p => (p[2] === null ? p[1] : (p[1] + p[2]) / 2);
+                const both = p => (p[2] === null || (dir > 0 && p[2] < GONE) ? p[1] : (p[1] + p[2]) / 2);
                 return both(pictures[k]) >= GONE && run.map(both).sort((x, y) => x - y)[RUN >> 1] >= BACK;
             }
 

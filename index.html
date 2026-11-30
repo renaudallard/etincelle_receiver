@@ -1794,6 +1794,10 @@
             // black: then that black is in the adverts, not one of the programme's that the run of
             // blacks took in. Adverts with a brand in the logo's corner kept it at most 16 s.
             const AWAY_WITHIN_S = 24;
+            // How many pictures in a row without the logo the walk back to where the programme comes
+            // back steps over, within the blacks only: past them, stepping over even one moved 5 of the
+            // 84 landings checked by eye 8 to 35 s early.
+            const DARK = 2;
             // The most bytes a segment's header is read to, and the most frames it may list.
             const MOOF_MAX = 65536;
             const MOST_FRAMES = 10000;
@@ -1958,11 +1962,11 @@
             // The break s by the blacks between its adverts placed by the pictures of its recording
             // (as programme() has them, in order, none outside the recording): from the picture after
             // the last of the programme before it, to the picture before the first of the programme
-            // after it, walked back over those with either logo, but not past the first after its
-            // second black, as its blacks may run on into the programme's. Each null where the
-            // pictures do not tell, as at the end of a recording. With the share of its pictures
-            // without the logo, how many it has, and how long after its second black the first of
-            // them without the logo comes.
+            // after it, walked back over those with either logo, and over DARK or fewer without it
+            // within its blacks, but not past the first after its second black, as its blacks may run
+            // on into the programme's. Each null where the pictures do not tell, as at the end of a
+            // recording. With the share of its pictures without the logo, how many it has, and how
+            // long after its second black the first of them without the logo comes.
             function placed(s, pictures) {
                 const core = pictures.filter(p => p[1] !== null && p[0] >= s[0] && p[0] <= s[1]);
                 const away = core.filter(p => p[3]).map(p => p[0] - s[0]).concat([Infinity])[0];
@@ -1982,7 +1986,21 @@
                 while (is === false) is = programme(pictures, ++k, 1);
                 if (is) {
                     const either = p => (p[2] === null ? p[1] : Math.max(p[1], p[2]));
-                    while (k - 1 > floor && pictures[k - 1][1] !== null && either(pictures[k - 1]) >= GONE) k--;
+                    for (;;) {
+                        if (k - 1 > floor && pictures[k - 1][1] !== null && either(pictures[k - 1]) >= GONE) {
+                            k--;
+                            continue;
+                        }
+                        // Where the blacks run on into the programme, a dark picture or two of it does
+                        // not end the walk when the logo shows again before them.
+                        let over = 0;
+                        for (let d = 2; d <= DARK + 1 && over === 0; d++) {
+                            if (k - d > floor && pictures[k - 1][0] <= s[1] && pictures.slice(k - d, k).every(p => p[1] !== null) &&
+                                either(pictures[k - d]) >= GONE) over = d;
+                        }
+                        if (over === 0) break;
+                        k -= over;
+                    }
                     if (pictures[k - 1][1] !== null) to = pictures[k - 1][0];
                 }
                 return { from, to, gone: core.filter(p => p[3]).length / Math.max(1, core.length), seen: core.length, away };

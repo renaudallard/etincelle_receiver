@@ -76,7 +76,8 @@ the native Molotov streamer is unavailable.
   runs from where the programme stops (the card before the adverts, when the
   channel's logo stands out clearly, else its second black) to where it comes
   back (the card after them, two pictures sooner when the logo is faint), even
-  where the run of blacks took in some of the programme's. Nothing is skipped
+  where the run of blacks took in some of the programme's, a dark picture or
+  two of it included. Nothing is skipped
   unasked, and nothing is offered at
   the live point; the blacks are read up to a second before it, but never in
   the stream's newest 8 seconds. The status carries what the search is at as `customData.ad_skip`, with

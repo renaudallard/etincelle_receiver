@@ -2021,8 +2021,9 @@
                 let first = null;
                 let most = 0;
                 for (const p of pictures) {
-                    if (p[0] < from || p[0] > to) continue;
-                    if (p[1] !== null && !p[3]) {
+                    // One not read tells nothing: it neither ends a run nor begins one.
+                    if (p[0] < from || p[0] > to || p[1] === null) continue;
+                    if (!p[3]) {
                         if (first === null) first = p[0];
                         most = Math.max(most, p[0] - first);
                     } else {

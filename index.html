@@ -2047,8 +2047,10 @@
                     const p = place && pictures !== null ? placed(s, pictures) : null;
                     const from = p === null ? null : strong && p.from !== null ? p.from : s[0];
                     const to = p === null ? null : back(p, step, strong);
-                    if (p !== null && agree(p) && to !== null && to > from && shown(pictures, from, to) <= INNER_S) {
-                        out.push(Object.assign([s[0], s[1]], { first: s.first, from, to }));
+                    if (p !== null && agree(p) && to !== null && to > from) {
+                        // Showing the logo too long: a piece of the programme the blacks joined to the
+                        // adverts on both sides, which no guess around it makes a break.
+                        if (shown(pictures, from, to) <= INNER_S) out.push(Object.assign([s[0], s[1]], { first: s.first, from, to }));
                     } else if (guesses.some(b => b[0] <= s[0] && s[1] <= b[1])) {
                         out.push(s);
                     }

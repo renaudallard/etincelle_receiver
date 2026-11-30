@@ -2060,13 +2060,14 @@
             // pictures of the channel read around it (as placed() has them), step s apart, the logo
             // strong or not: where the programme comes back, WEAK_EARLY pictures sooner when the logo is
             // not strong, where they have it away from BREAK_GONE of those in it, within AWAY_WITHIN_S
-            // of its second black; null where they do not tell, as before the programme is back. Not
-            // where it begins: before its second black, the end of a programme and its credits can pass
-            // for its start. As the etincelle apps' PlacedBreaks.liveEnd.
+            // of its second black, and show it no longer than INNER_S in a row up to there; null where
+            // they do not tell, as before the programme is back. Not where it begins: before its second
+            // black, the end of a programme and its credits can pass for its start. As the etincelle
+            // apps' PlacedBreaks.liveEnd.
             function liveEnd(s, pictures, step, strong) {
                 const p = placed(s, pictures);
                 const to = back(p, step, strong);
-                return to !== null && agree(p) && to > s[0] ? to : null;
+                return to !== null && agree(p) && to > s[0] && shown(pictures, s[0], to) <= INNER_S ? to : null;
             }
 
             // Whether the pictures of a break, as placed() gives them, have the logo away from enough of

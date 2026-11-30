@@ -72,7 +72,8 @@ the native Molotov streamer is unavailable.
   T18, where every edge so placed was checked by eye in 178 recordings), every
   strip is read, the blacks are read too where the logo is away two pictures
   in a row or more, and a break they give counts where the logo is away from a
-  quarter of its pictures, the first within 24 s of its second black: it then
+  quarter of its pictures, the first within 24 s of its second black, and
+  shows no longer than 32 s in a row in what would be skipped: it then
   runs from where the programme stops (the card before the adverts, when the
   channel's logo stands out clearly, else its second black) to where it comes
   back (the card after them, two pictures sooner when the logo is faint), even

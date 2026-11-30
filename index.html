@@ -1798,6 +1798,12 @@
             // back steps over, within the blacks only: past them, stepping over even one moved 5 of the
             // 84 landings checked by eye 8 to 35 s early.
             const DARK = 2;
+            // A break placed by its pictures shows the logo no longer than this in a row, from the
+            // first picture to the last: adverts with a brand in the logo's corner did for up to 28 s
+            // in the recordings checked, where a weather forecast between two blocks of adverts, which
+            // the blacks can join into one break, shows it for a minute or more. As the etincelle
+            // apps' BreakGuess.INNER, nine pictures 4 s apart.
+            const INNER_S = 32;
             // The most bytes a segment's header is read to, and the most frames it may list.
             const MOOF_MAX = 65536;
             const MOST_FRAMES = 10000;
@@ -2006,21 +2012,40 @@
                 return { from, to, gone: core.filter(p => p[3]).length / Math.max(1, core.length), seen: core.length, away };
             }
 
+            // How long the longest run of pictures with the logo from from to to lasts, from its first
+            // picture to its last.
+            function shown(pictures, from, to) {
+                let first = null;
+                let most = 0;
+                for (const p of pictures) {
+                    if (p[0] < from || p[0] > to) continue;
+                    if (p[1] !== null && !p[3]) {
+                        if (first === null) first = p[0];
+                        most = Math.max(most, p[0] - first);
+                    } else {
+                        first = null;
+                    }
+                }
+                return most;
+            }
+
             // The breaks of separated (see separatedBreaks) in a recording that count. Where place, by
             // its pictures, step s apart, the logo learnt strong or not: where they have it away from
             // BREAK_GONE of those in it, within AWAY_WITHIN_S of its second black, and the programme
-            // comes back after it, placed by them as from and to (see placed): from where the
-            // programme stops when the logo is strong, else from its second black, to where it comes
-            // back, WEAK_EARLY pictures sooner when the logo is not strong. Otherwise where it lies
-            // within one of guesses by the captions and pictures: its blacks may run on into those of
-            // the programme, and only its pictures can tell where it ends.
+            // comes back after it, placed by them as from and to (see placed), as long as they show
+            // the logo no longer than INNER_S in a row there: from where the programme stops when the
+            // logo is strong, else from its second black, to where it comes back, WEAK_EARLY pictures
+            // sooner when the logo is not strong. Otherwise where it lies within one of guesses by the
+            // captions and pictures: its blacks may run on into those of the programme, and only its
+            // pictures can tell where it ends.
             function recordingSeparated(separated, guesses, pictures, step, strong, place) {
                 const out = [];
                 for (const s of separated) {
                     const p = place && pictures !== null ? placed(s, pictures) : null;
                     const from = p === null ? null : strong && p.from !== null ? p.from : s[0];
                     const to = p === null || p.to === null ? null : p.to - (strong ? 0 : WEAK_EARLY * step);
-                    if (p !== null && p.seen > 0 && p.gone >= BREAK_GONE && p.away <= AWAY_WITHIN_S && to !== null && to > from) {
+                    if (p !== null && p.seen > 0 && p.gone >= BREAK_GONE && p.away <= AWAY_WITHIN_S && to !== null && to > from &&
+                        shown(pictures, from, to) <= INNER_S) {
                         out.push(Object.assign([s[0], s[1]], { first: s.first, from, to }));
                     } else if (guesses.some(b => b[0] <= s[0] && s[1] <= b[1])) {
                         out.push(s);

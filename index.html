@@ -1590,7 +1590,7 @@
                     const flags = gone(learnt.score, learnt.usual, given);
                     const show = learnt.lower;
                     return {
-                        strong: learnt.corner < UPPER && learnt.strength >= STRONG_LOGO,
+                        strong: strongLogo(logoOf(learnt)),
                         each: given.map((g, i) => (g ? [learnt.score[i] / learnt.usual, show ? show.score[i] / show.usual : null, flags[i]] : null)),
                     };
                 }
@@ -2043,15 +2043,45 @@
                 for (const s of separated) {
                     const p = place && pictures !== null ? placed(s, pictures) : null;
                     const from = p === null ? null : strong && p.from !== null ? p.from : s[0];
-                    const to = p === null || p.to === null ? null : p.to - (strong ? 0 : WEAK_EARLY * step);
-                    if (p !== null && p.seen > 0 && p.gone >= BREAK_GONE && p.away <= AWAY_WITHIN_S && to !== null && to > from &&
-                        shown(pictures, from, to) <= INNER_S) {
+                    const to = p === null ? null : back(p, step, strong);
+                    if (p !== null && agree(p) && to !== null && to > from && shown(pictures, from, to) <= INNER_S) {
                         out.push(Object.assign([s[0], s[1]], { first: s.first, from, to }));
                     } else if (guesses.some(b => b[0] <= s[0] && s[1] <= b[1])) {
                         out.push(s);
                     }
                 }
                 return out;
+            }
+
+            // Where the break s of a live channel, by the blacks between its adverts, ends by the
+            // pictures of the channel read around it (as placed() has them), step s apart, the logo
+            // strong or not: where the programme comes back, WEAK_EARLY pictures sooner when the logo is
+            // not strong, where they have it away from BREAK_GONE of those in it, within AWAY_WITHIN_S
+            // of its second black; null where they do not tell, as before the programme is back. Not
+            // where it begins: before its second black, the end of a programme and its credits can pass
+            // for its start. As the etincelle apps' PlacedBreaks.liveEnd.
+            function liveEnd(s, pictures, step, strong) {
+                const p = placed(s, pictures);
+                const to = back(p, step, strong);
+                return to !== null && agree(p) && to > s[0] ? to : null;
+            }
+
+            // Whether the pictures of a break, as placed() gives them, have the logo away from enough of
+            // them, the first soon enough after its second black, for its blacks to be a break's.
+            function agree(p) {
+                return p.seen > 0 && p.gone >= BREAK_GONE && p.away <= AWAY_WITHIN_S;
+            }
+
+            // Where a break so placed ends: where the programme comes back, WEAK_EARLY pictures sooner
+            // without a strong logo; null where the pictures do not tell.
+            function back(p, step, strong) {
+                return p.to === null ? null : p.to - (strong ? 0 : WEAK_EARLY * step);
+            }
+
+            // Whether logo is the channel's, STRONG_LOGO strong at least: where it is gone tells where a
+            // programme stops.
+            function strongLogo(logo) {
+                return logo.channel && logo.strength >= STRONG_LOGO;
             }
 
             // The stretches of a recording where its pictures (as programme() has them) have the
@@ -2070,7 +2100,7 @@
                 return out;
             }
 
-            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
+            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, liveEnd, strongLogo, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
         })();
         // </ad-rule>
 
@@ -2194,8 +2224,9 @@
             let recordedState = 'none';
             let wanted = null;
             // What the sender says of the recording loaded: the service's sheets of its pictures, for
-            // one with none in its stream ({interval, first, last, across, urls}, or null), and whether
-            // its breaks are placed by its pictures, which were seen to be right on its channel.
+            // one with none in its stream ({interval, first, last, across, urls}, or null); and whether
+            // the breaks by the blacks of what is loaded, live or recorded, are placed by its pictures,
+            // which were seen to be right on its channel.
             let recordingSheets = null;
             let placing = false;
             // The searches of the recording loaded that failed, for each to wait twice as long as the one before.
@@ -2206,6 +2237,11 @@
             let markedAt = 0;
             let markedState = 'none';
             let found = [];
+            // Of a live channel whose breaks by the blacks are placed: the pictures the last look read
+            // about the playhead, {strong, each} as AdRule.placed takes them, or null; and the breaks so
+            // placed at the last tick, as [second black, end], for the status.
+            let livePictures = null;
+            let livePlaced = [];
             let logo = null;
             let logoState = 'none';
             let learntAt = -Infinity;
@@ -2280,7 +2316,7 @@
                     // Only what the sender says is a recording is searched: a replay has no adverts.
                     const record = !nowLive && !!(customData && customData.recording) && newKey !== null;
                     recordingSheets = record ? sheetsOf(customData.sheets) : null;
-                    placing = record && customData.placed_breaks === true;
+                    placing = (record || separating) && customData.placed_breaks === true;
                     // The same stream loaded again, as after a break in the connection: all is kept,
                     // but a search that failed is made again.
                     if (newKey !== null && newKey === key && nowLive === live) {
@@ -2299,6 +2335,8 @@
                     markedAt = 0;
                     markedState = 'none';
                     found = [];
+                    livePictures = null;
+                    livePlaced = [];
                     logo = null;
                     logoState = 'none';
                     learntAt = -Infinity;
@@ -3264,6 +3302,17 @@
                 if (mine !== playing || logo === null || !scores.has(at)) return;
                 const around = knownAround(at);
                 found = AdRule.logoBreaks(around.gone, around.first, STEP_S, around.lowerGone);
+                // The pictures, for the breaks by the blacks to be placed by: those that could not be had
+                // are not read.
+                if (placing) {
+                    const each = around.gone.map((gone, i) => {
+                        const time = around.first + i * STEP_S;
+                        if (missed.has(time)) return [time, null, null, false];
+                        const show = logo.lower && lowerScores.has(time) ? lowerScores.get(time) / logo.lower.usual : null;
+                        return [time, scores.get(time) / logo.usual, show, gone];
+                    });
+                    livePictures = { strong: AdRule.strongLogo(logo), each };
+                }
                 for (const time of Array.from(scores.keys())) if (time < at - KEPT_S) scores.delete(time);
                 for (const time of Array.from(lowerScores.keys())) if (time < at - KEPT_S) lowerScores.delete(time);
                 for (const time of Array.from(missed.keys())) if (time < at - KEPT_S) missed.delete(time);
@@ -3341,14 +3390,21 @@
                             const times = liveTimes();
                             if (times !== null) {
                                 // What the manifest marks is exact, and comes first; then the blacks between
-                                // adverts, whose ends are in them; then what the logo finds, to the end of
-                                // those blacks when it runs into them.
+                                // adverts, whose ends are in them, or where the pictures place them, to where
+                                // the programme comes back; then what the logo finds, to the end of those
+                                // blacks when it runs into them.
                                 const here = b => times.at >= b[0] && times.at < b[1] - LAST_MOMENT_S && b[1] <= times.end - LIVE_MARGIN_S;
-                                const guesses = found.map(b => [AdRule.offeredFrom(b, separated), AdRule.reachSeparated(early(b), separated)[1]]);
-                                // In the blacks of a break, as far as the logo's break it lies in, once that ends.
-                                const s = separated.filter(here)[0];
+                                const spans = placing && livePictures !== null ? separated.map(b => {
+                                    const to = AdRule.liveEnd(b, livePictures.each, STEP_S, livePictures.strong);
+                                    return to === null ? b : Object.assign([b[0], to], { first: b.first, placed: true });
+                                }) : separated;
+                                livePlaced = spans.filter(b => b.placed).map(b => [Math.round(b[0]), Math.round(b[1])]);
+                                const guesses = found.map(b => [AdRule.offeredFrom(b, spans), AdRule.reachSeparated(early(b), spans)[1]]);
+                                // In the blacks of a break, as far as the logo's break it lies in, once that ends;
+                                // or where the pictures place it.
+                                const s = spans.filter(here)[0];
                                 const reached = guesses.filter(g => g[1] <= times.end - LIVE_MARGIN_S);
-                                const inside = marked.filter(here)[0] || (s && [s[0], AdRule.askedEnd(s, reached)]) || guesses.filter(here)[0];
+                                const inside = marked.filter(here)[0] || (s && [s[0], s.placed ? s[1] : AdRule.askedEnd(s, reached)]) || guesses.filter(here)[0];
                                 if (inside) {
                                     const target = env.mediaTime(inside[1]);
                                     if (typeof target === 'number' && isFinite(target) && target > now) end = target;
@@ -3386,6 +3442,7 @@
                     out.logo = thumbnailsUrl === null ? 'no pictures' : logoState;
                     out.found = found.length;
                     if (separating) out.separators = separatorsState;
+                    if (placing) out.placed = livePlaced;
                     try {
                         const times = liveTimes();
                         out.clock = times === null ? 'none' : Math.round(Date.now() / 1000 - times.end) + ' s behind at the live point';

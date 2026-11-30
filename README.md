@@ -55,7 +55,10 @@ the native Molotov streamer is unavailable.
   long break, and a logo guess that runs into it goes on to its end; once
   such blacks are known, a logo guess is offered from the first of them, and the
   pill in a break by the blacks goes as far as the logo guess around it when
-  that ends later); and in a
+  that ends later; where the sender also flags it with `placed_breaks`, Paris
+  Première and M6, such a break ends where the pictures show the programme back,
+  two pictures sooner when the logo is faint, as its blacks can run on into the
+  programme); and in a
   recording (what the sender says is one, with `recording` in
   the `customData`), from its thumbnail strips the same way, or for an older
   one with none in its stream from the sheets of pictures the service keeps

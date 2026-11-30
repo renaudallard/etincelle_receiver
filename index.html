@@ -2059,18 +2059,27 @@
                 return out;
             }
 
-            // Where the break s of a live channel, by the blacks between its adverts, ends by the
-            // pictures of the channel read around it (as placed() has them), step s apart, the logo
-            // strong or not: where the programme comes back, WEAK_EARLY pictures sooner when the logo is
-            // not strong, where they have it away from BREAK_GONE of those in it, within AWAY_WITHIN_S
-            // of its second black, and show it no longer than INNER_S in a row up to there; null where
-            // they do not tell, as before the programme is back. Not where it begins: before its second
-            // black, the end of a programme and its credits can pass for its start. As the etincelle
-            // apps' PlacedBreaks.liveEnd.
-            function liveEnd(s, pictures, step, strong) {
+            // The break s of a live channel, by the blacks between its adverts, as the pictures of the
+            // channel read around it (as placed() has them), step s apart, the logo strong or not, place
+            // it: ending where the programme comes back, WEAK_EARLY pictures sooner when the logo is not
+            // strong, where they have it away from BREAK_GONE of those in it, within AWAY_WITHIN_S of its
+            // second black, as [second black, end] with first and placed; null where they show the logo
+            // longer than INNER_S in a row up to there, a piece of the programme the blacks joined to the
+            // adverts on both sides, which is then no break by them; s itself where they do not tell
+            // yet, as before the programme is back. Not where it begins: before its second black, the
+            // end of a programme and its credits can pass for its start. As the etincelle apps'
+            // PlacedBreaks.live.
+            function livePlaced(s, pictures, step, strong) {
                 const p = placed(s, pictures);
                 const to = back(p, step, strong);
-                return to !== null && agree(p) && to > s[0] && shown(pictures, s[0], to) <= INNER_S ? to : null;
+                if (to === null || !agree(p) || to <= s[0]) return s;
+                return shown(pictures, s[0], to) <= INNER_S ? Object.assign([s[0], to], { first: s.first, placed: true }) : null;
+            }
+
+            // Where livePlaced() ends the break s, or null where it does not place it.
+            function liveEnd(s, pictures, step, strong) {
+                const b = livePlaced(s, pictures, step, strong);
+                return b !== null && b.placed ? b[1] : null;
             }
 
             // Whether the pictures of a break, as placed() gives them, have the logo away from enough of
@@ -2107,7 +2116,7 @@
                 return out;
             }
 
-            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, liveEnd, strongLogo, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
+            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, liveEnd, strongLogo, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
         })();
         // </ad-rule>
 
@@ -3401,10 +3410,10 @@
                                 // the programme comes back; then what the logo finds, to the end of those
                                 // blacks when it runs into them.
                                 const here = b => times.at >= b[0] && times.at < b[1] - LAST_MOMENT_S && b[1] <= times.end - LIVE_MARGIN_S;
-                                const spans = placing && livePictures !== null ? separated.map(b => {
-                                    const to = AdRule.liveEnd(b, livePictures.each, STEP_S, livePictures.strong);
-                                    return to === null ? b : Object.assign([b[0], to], { first: b.first, placed: true });
-                                }) : separated;
+                                // Those the pictures show hold some of the programme are none.
+                                const spans = placing && livePictures !== null
+                                    ? separated.map(b => AdRule.livePlaced(b, livePictures.each, STEP_S, livePictures.strong)).filter(b => b !== null)
+                                    : separated;
                                 livePlaced = spans.filter(b => b.placed).map(b => [Math.round(b[0]), Math.round(b[1])]);
                                 // Where they are placed, a logo guess runs into blacks only once placed: the
                                 // blacks' own end may lie in the programme.

@@ -1931,9 +1931,9 @@
                 return joined.filter(r => r.length >= SEP_LEAST && r[r.length - 1] - r[0] >= SEP_SPAN_S).map(r => Object.assign([r[1], r[r.length - 2]], { first: r[0] }));
             }
 
-            // The logo break `b` [start, end], where one of the `separated` begun before its end is the
-            // same break, whose end is in the adverts: to that end when further. As the etincelle
-            // apps' AdBreaks.liveEnd.
+            // The logo break `b` [start, end], where one of the `separated`, placed by their pictures,
+            // begun before its end is the same break, which ends before the programme comes back: to
+            // that end when further. As the etincelle apps' AdBreaks.liveEnd.
             function reachSeparated(b, separated) {
                 const same = separated.filter(s => s[0] < b[1] && s[1] > b[1])[0];
                 return same ? [b[0], same[1]] : b;
@@ -3409,9 +3409,9 @@
                             const times = liveTimes();
                             if (times !== null) {
                                 // What the manifest marks is exact, and comes first; then the blacks between
-                                // adverts, whose ends are in them, or where the pictures place them, to where
-                                // the programme comes back; then what the logo finds, to the end of those
-                                // blacks when it runs into them.
+                                // adverts, whose ends are in them, or where the pictures place them, to just
+                                // before the programme comes back; then what the logo finds, to the end of
+                                // those blacks when it runs into them once placed.
                                 const here = b => times.at >= b[0] && times.at < b[1] - LAST_MOMENT_S && b[1] <= times.end - LIVE_MARGIN_S;
                                 // Those the pictures show hold some of the programme are none.
                                 const spans = placing && livePictures !== null

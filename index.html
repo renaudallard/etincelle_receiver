@@ -1797,8 +1797,11 @@
             // blacks took in. Adverts with a brand in the logo's corner kept it at most 16 s.
             const AWAY_WITHIN_S = 24;
             // How many pictures in a row without the logo the walk back to where the programme comes
-            // back steps over, within the blacks only: past them, stepping over even one moved 5 of the
-            // 84 landings checked by eye 8 to 35 s early.
+            // back steps over when the logo shows again before them: a dark picture or two of the
+            // programme where the blacks run on into it, or a logo that flickers over a busy opening
+            // (on Gulli in December 2026, a break was placed to 44 s into a cartoon's opening without).
+            // Of the landings checked by eye, it moved 8 of 84 in recordings and 15 of 70 live 8 to 56 s
+            // earlier in the break.
             const DARK = 2;
             // A break placed by its pictures shows the logo no longer than this in a row, from the
             // first picture to the last: adverts with a brand in the logo's corner did for up to 28 s
@@ -1974,10 +1977,10 @@
             // (as programme() has them, in order, none outside the recording): from the picture after
             // the last of the programme before it, to the picture before the first of the programme
             // after it, walked back over those with either logo, and over DARK or fewer without it
-            // within its blacks, but not past the first after its second black, as its blacks may run
-            // on into the programme's. Each null where the pictures do not tell, as at the end of a
-            // recording. With the share of its pictures without the logo, how many it has, and how
-            // long after its second black the first of them without the logo comes.
+            // where one with it comes before them, but not past the first after its second black, as
+            // its blacks may run on into the programme's. Each null where the pictures do not tell, as
+            // at the end of a recording. With the share of its pictures without the logo, how many it
+            // has, and how long after its second black the first of them without the logo comes.
             function placed(s, pictures) {
                 const core = pictures.filter(p => p[1] !== null && p[0] >= s[0] && p[0] <= s[1]);
                 const away = core.filter(p => p[3]).map(p => p[0] - s[0]).concat([Infinity])[0];
@@ -2002,11 +2005,11 @@
                             k--;
                             continue;
                         }
-                        // Where the blacks run on into the programme, a dark picture or two of it does
-                        // not end the walk when the logo shows again before them.
+                        // A dark picture or two of the programme, or of its logo flickering, does not
+                        // end the walk when the logo shows again before them.
                         let over = 0;
                         for (let d = 2; d <= DARK + 1 && over === 0; d++) {
-                            if (k - d > floor && pictures[k - 1][0] <= s[1] && pictures.slice(k - d, k).every(p => p[1] !== null) &&
+                            if (k - d > floor && pictures.slice(k - d, k).every(p => p[1] !== null) &&
                                 either(pictures[k - d]) >= GONE) over = d;
                         }
                         if (over === 0) break;

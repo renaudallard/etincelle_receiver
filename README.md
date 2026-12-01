@@ -57,8 +57,9 @@ the native Molotov streamer is unavailable.
   the programme; once
   such blacks are known, a logo guess is offered from the first of them, and the
   pill in a break by the blacks goes as far as the logo guess around it when
-  that ends later; where the sender also flags it with `placed_breaks`, Paris
-  Première and M6, such a break ends two pictures before the pictures show the
+  that ends later; where the sender also flags it with `placed_breaks` (live,
+  Paris Première, M6, Gulli, Canal J, TIJI and AB 1), such a break ends two
+  pictures before the pictures show the
   programme back, as its blacks can run on into the programme and a programme
   can begin before its logo shows, and only by the channel's own logo, as a
   show's own can come back after its programme; where the logo shows more than

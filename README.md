@@ -52,7 +52,9 @@ the native Molotov streamer is unavailable.
   which CAF hands over (`played` in the status counts them): about a third of
   the 135 MB an hour that reading them all would take (a break runs from its second
   black to the one before its last, also across a card with a single black in a
-  long break, and a logo guess that runs into it goes on to its end; once
+  long break, and a logo guess that runs into it goes on to its end only once
+  the pictures have placed it, as below, its blacks' own end being possibly in
+  the programme; once
   such blacks are known, a logo guess is offered from the first of them, and the
   pill in a break by the blacks goes as far as the logo guess around it when
   that ends later; where the sender also flags it with `placed_breaks`, Paris
@@ -73,7 +75,8 @@ the native Molotov streamer is unavailable.
   breaks those give (in the 270 and 540 line renditions, or the whole 270 line
   segments where part of one cannot be read): a break they give counts only
   within one of those, and ends at its last black but one, and one of those
-  that runs into it goes on to its end, as live. Where the sender says the
+  that runs into it goes on to its end only once the pictures place it, as
+  live. Where the sender says the
   pictures place its breaks, with `placed_breaks` (on Paris Première, M6 and
   T18, where every edge so placed was checked by eye in 178 recordings), every
   strip is read, the blacks are read too where the logo is away two pictures

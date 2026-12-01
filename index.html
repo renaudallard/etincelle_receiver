@@ -3397,7 +3397,8 @@
                             const spans = recordedSeparated.map(s => (s.to === undefined ? s : Object.assign([s.from, s.to], { first: s.first, placed: true })));
                             const capped = g => [g[0], spans.filter(s => s.placed && s[0] < g[1] && s[1] > g[0]).reduce((to, s) => Math.min(to, s[1]), g[1])];
                             const s = spans.filter(here)[0];
-                            const guesses = recorded.map(b => capped([AdRule.offeredFrom(b, spans), AdRule.reachSeparated(early(b), spans)[1]]));
+                            // A guess runs into blacks only once placed: their own end may lie in the programme.
+                            const guesses = recorded.map(b => capped([AdRule.offeredFrom(b, spans), AdRule.reachSeparated(early(b), spans.filter(s => s.placed))[1]]));
                             const inside = s ? [s[0], s.placed ? s[1] : AdRule.askedEnd(s, guesses)] : guesses.filter(here)[0];
                             if (inside) end = inside[1];
                         } else if (!env.joining()) {
@@ -3415,9 +3416,9 @@
                                     ? separated.map(b => AdRule.livePlaced(b, livePictures.each, STEP_S, livePictures.strong)).filter(b => b !== null)
                                     : separated;
                                 livePlaced = spans.filter(b => b.placed).map(b => [Math.round(b[0]), Math.round(b[1])]);
-                                // Where they are placed, a logo guess runs into blacks only once placed: the
-                                // blacks' own end may lie in the programme.
-                                const reach = placing ? spans.filter(b => b.placed) : spans;
+                                // A logo guess runs into blacks only once placed: their own end may lie in the
+                                // programme.
+                                const reach = spans.filter(b => b.placed);
                                 const guesses = found.map(b => [AdRule.offeredFrom(b, spans), AdRule.reachSeparated(early(b), reach)[1]]);
                                 // In the blacks of a break, as far as the logo's break it lies in, once that ends;
                                 // or where the pictures place it.

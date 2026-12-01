@@ -2076,12 +2076,6 @@
                 return shown(pictures, s[0], to) <= INNER_S ? Object.assign([s[0], to], { first: s.first, placed: true }) : null;
             }
 
-            // Where livePlaced() ends the break s, or null where it does not place it.
-            function liveEnd(s, pictures, step, strong) {
-                const b = livePlaced(s, pictures, step, strong);
-                return b !== null && b.placed ? b[1] : null;
-            }
-
             // Whether the pictures of a break, as placed() gives them, have the logo away from enough of
             // them, the first soon enough after its second black, for its blacks to be a break's.
             function agree(p) {
@@ -2116,7 +2110,7 @@
                 return out;
             }
 
-            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, liveEnd, strongLogo, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
+            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, strongLogo, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
         })();
         // </ad-rule>
 

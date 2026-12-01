@@ -1785,7 +1785,8 @@
             // checked on the pictures: on the cards before and after the adverts, or a picture late
             // before them and early after them, once a dark picture before them (4 s); on TFX the
             // programme comes back with no logo for 12 to 20 s, so the sender says where to place. A
-            // live channel's break ends WEAK_EARLY pictures sooner with any logo (see livePlaced).
+            // live channel's break ends WEAK_EARLY pictures sooner with any logo, and only by the
+            // channel's (see livePlaced).
             const BREAK_GONE = 0.25;
             const BACK = 0.7;
             const RUN = 5;
@@ -2069,10 +2070,13 @@
             // black, end] with first and placed; null where they show the logo longer than INNER_S in
             // a row up to there, a piece of the programme the blacks joined to the adverts on both
             // sides, which is then no break by them; s itself where they do not tell yet, as before
-            // the programme is back. Not where it begins: before its second black, the end of a
-            // programme and its credits can pass for its start. As the etincelle apps'
-            // PlacedBreaks.live.
-            function livePlaced(s, pictures, step) {
+            // the programme is back, or where the logo they were read by is not the channel's, learnt
+            // in an upper corner (channel), but a show's own: that may come back after its programme
+            // does (on M6 in December 2026, 12 s after it). Not where it begins: before its second
+            // black, the end of a programme and its credits can pass for its start. As the etincelle
+            // apps' PlacedBreaks.live.
+            function livePlaced(s, pictures, step, channel) {
+                if (!channel) return s;
                 const p = placed(s, pictures);
                 const to = back(p, step, false);
                 if (to === null || !agree(p) || to <= s[0]) return s;
@@ -2251,8 +2255,9 @@
             let markedState = 'none';
             let found = [];
             // Of a live channel whose breaks by the blacks are placed: the pictures the last look read
-            // about the playhead, {each} as AdRule.placed takes them, or null; and the breaks so
-            // placed at the last tick, as [second black, end], for the status.
+            // about the playhead, {channel, each}: whether the logo they were read by is the channel's,
+            // and them as AdRule.placed takes them; or null; and the breaks so placed at the last tick,
+            // as [second black, end], for the status.
             let livePictures = null;
             let livePlaced = [];
             let logo = null;
@@ -3324,7 +3329,7 @@
                         const show = logo.lower && lowerScores.has(time) ? lowerScores.get(time) / logo.lower.usual : null;
                         return [time, scores.get(time) / logo.usual, show, gone];
                     });
-                    livePictures = { each };
+                    livePictures = { channel: logo.channel, each };
                 }
                 for (const time of Array.from(scores.keys())) if (time < at - KEPT_S) scores.delete(time);
                 for (const time of Array.from(lowerScores.keys())) if (time < at - KEPT_S) lowerScores.delete(time);
@@ -3410,7 +3415,7 @@
                                 const here = b => times.at >= b[0] && times.at < b[1] - LAST_MOMENT_S && b[1] <= times.end - LIVE_MARGIN_S;
                                 // Those the pictures show hold some of the programme are none.
                                 const spans = placing && livePictures !== null
-                                    ? separated.map(b => AdRule.livePlaced(b, livePictures.each, STEP_S)).filter(b => b !== null)
+                                    ? separated.map(b => AdRule.livePlaced(b, livePictures.each, STEP_S, livePictures.channel)).filter(b => b !== null)
                                     : separated;
                                 livePlaced = spans.filter(b => b.placed).map(b => [Math.round(b[0]), Math.round(b[1])]);
                                 // A logo guess runs into blacks only once placed: their own end may lie in the

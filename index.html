@@ -1815,6 +1815,11 @@
             // the blacks can join into one break, shows it for a minute or more. As the etincelle
             // apps' BreakGuess.INNER, nine pictures 4 s apart.
             const INNER_S = 32;
+            // A marked break's tail ends this long before the programme comes back by the channel's
+            // logo: on the TF1 channels a programme comes back under a banner of its title that hides
+            // the logo for 12 to 16 s. Each of the 38 tails checked by eye in December 2026 so ended 12 s
+            // or more before it. As the etincelle apps' PlacedBreaks.TAIL_EARLY_MS.
+            const TAIL_EARLY_S = 24;
             // The most bytes a segment's header is read to, and the most frames it may list.
             const MOOF_MAX = 65536;
             const MOST_FRAMES = 10000;
@@ -2093,6 +2098,19 @@
                 return shown(pictures, s[0], to) <= INNER_S ? Object.assign([s[0], to], { first: s.first, placed: true }) : null;
             }
 
+            // Where the break the stream marks to end at end (seconds since 1970) ends with its tail, by
+            // the pictures read about there (as placed() has them): TAIL_EARLY_S before the programme
+            // comes back after it, where that is later than end; null where they do not tell, the logo
+            // they were read by is not the channel's (channel), or the programme is back by then. On
+            // TF1, TMC, TFX, TF1 Séries Films and LCI in December 2026, the channel's own adverts,
+            // trailers and sponsors' cards followed those the stream marks for 10 s to 8 minutes. As
+            // the etincelle apps' PlacedBreaks.tail.
+            function tail(end, pictures, channel) {
+                if (!channel) return null;
+                const to = placed(Object.assign([end, end], { first: end }), pictures).to;
+                return to !== null && to - TAIL_EARLY_S > end ? to - TAIL_EARLY_S : null;
+            }
+
             // Whether the pictures of a break, as placed() gives them, have the logo away from enough of
             // them, the first soon enough after its second black, for its blacks to be a break's.
             function agree(p) {
@@ -2127,7 +2145,7 @@
                 return out;
             }
 
-            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
+            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, tail, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
         })();
         // </ad-rule>
 
@@ -2219,6 +2237,11 @@
             const SEGMENT_LATER = 4;
             const MARKED_EVERY_MS = 30000;
             const LOOK_EVERY_MS = 4000;
+            // The pictures about a marked break's end are read from this long before playback comes to
+            // it, for its tail to be known by then, a learn of the logo included, and for as long after
+            // it as a break may last, while playback may be in its tail. As the etincelle apps' AdBreaks.
+            const TAIL_AHEAD_S = 60;
+            const TAIL_AFTER_S = AdRule.LOGO_MAX_S;
             // A recording has no more strips of thumbnails, nor caption segments.
             const MAX_STRIPS = 150;
             const MAX_SEGMENTS = 10000;
@@ -2256,6 +2279,10 @@
             // which were seen to be right on its channel.
             let recordingSheets = null;
             let placing = false;
+            // Whether the breaks a live channel's manifest marks have tails to follow in its pictures
+            // (see AdRule.tail), on the channels the sender says: they are then read only about each
+            // mark's end, and nothing is guessed from them.
+            let tailing = false;
             // The searches of the recording loaded that failed, for each to wait twice as long as the one before.
             let recordingFails = 0;
             const known = new Map();
@@ -2264,10 +2291,11 @@
             let markedAt = 0;
             let markedState = 'none';
             let found = [];
-            // Of a live channel whose breaks by the blacks are placed: the pictures the last look read
-            // about the playhead, {channel, each}: whether the logo they were read by is the channel's,
-            // and them as AdRule.placed takes them; or null; and the breaks so placed at the last tick,
-            // as [second black, end], for the status.
+            // Of a live channel whose breaks by the blacks are placed, or whose marked breaks' tails are
+            // followed: the pictures the last look read about the playhead, or about a mark's end,
+            // {channel, each}: whether the logo they were read by is the channel's, and them as
+            // AdRule.placed takes them; or null; and the breaks so placed at the last tick, as [second
+            // black, end], for the status.
             let livePictures = null;
             let livePlaced = [];
             let logo = null;
@@ -2340,6 +2368,9 @@
                     manifestUrl = url || null;
                     const thumbs = customData && customData.live_thumbnails_url;
                     thumbnailsUrl = (nowLive && typeof thumbs === 'string' && thumbs.indexOf('https://') === 0) ? thumbs.replace(/\/+$/, '') : null;
+                    const tails = customData && customData.tail_thumbnails_url;
+                    tailing = thumbnailsUrl === null && nowLive && typeof tails === 'string' && tails.indexOf('https://') === 0;
+                    if (tailing) thumbnailsUrl = tails.replace(/\/+$/, '');
                     separating = nowLive && !!(customData && customData.separated_breaks === true);
                     // Only what the sender says is a recording is searched: a replay has no adverts.
                     const record = !nowLive && !!(customData && customData.recording) && newKey !== null;
@@ -3298,8 +3329,9 @@
             }
 
             // The breaks the logo gives away around the playhead, at seconds since 1970 with the
-            // live point at liveAt.
-            async function lookForLogo(atSeconds, liveAt, mine) {
+            // live point at liveAt. Without back, a break there is not followed back to where it began,
+            // as where a marked break ends only what comes after matters.
+            async function lookForLogo(atSeconds, liveAt, mine, back = true) {
                 const at = Math.floor(atSeconds / STEP_S) * STEP_S;
                 const last = Math.floor((liveAt - NOT_YET_S) / STEP_S) * STEP_S;
                 if (at > last) return;
@@ -3324,15 +3356,15 @@
                     const here = (at - around.first) / STEP_S;
                     const begun = stretches.some(r => r[0] < AdRule.AROUND && r[1] >= here && (r[1] + 1) * STEP_S <= FAR_S);
                     if (open && until <= last) await readPictures(until, Math.min(last, until + MORE_S), mine);
-                    else if (begun && around.first > at - FAR_S) await readPictures(around.first - MORE_S, around.first - STEP_S, mine);
+                    else if (back && begun && around.first > at - FAR_S) await readPictures(around.first - MORE_S, around.first - STEP_S, mine);
                     else break;
                 }
                 if (mine !== playing || logo === null || !scores.has(at)) return;
                 const around = knownAround(at);
-                found = AdRule.logoBreaks(around.gone, around.first, STEP_S, around.lowerGone);
-                // The pictures, for the breaks by the blacks to be placed by: those that could not be had
-                // are not read.
-                if (placing) {
+                found = tailing ? [] : AdRule.logoBreaks(around.gone, around.first, STEP_S, around.lowerGone);
+                // The pictures, for the breaks by the blacks to be placed by, or a marked break's tail:
+                // those that could not be had are not read.
+                if (placing || tailing) {
                     const each = around.gone.map((gone, i) => {
                         const time = around.first + i * STEP_S;
                         if (missed.has(time)) return [time, null, null, false];
@@ -3344,6 +3376,14 @@
                 for (const time of Array.from(scores.keys())) if (time < at - KEPT_S) scores.delete(time);
                 for (const time of Array.from(lowerScores.keys())) if (time < at - KEPT_S) lowerScores.delete(time);
                 for (const time of Array.from(missed.keys())) if (time < at - KEPT_S) missed.delete(time);
+            }
+
+            // The end of the break the manifest marks that playback, at at seconds since 1970, is in,
+            // comes to within TAIL_AHEAD_S, or left less than TAIL_AFTER_S ago, for the pictures about it
+            // to be read; null when there is none. As the etincelle apps' AdBreaks.markEnd.
+            function markEnd(at) {
+                const m = marked.filter(b => b[0] <= at + TAIL_AHEAD_S).pop();
+                return m && at < m[1] + TAIL_AFTER_S ? m[1] : null;
             }
 
             // Where playback is, and the live point, in seconds since 1970; null when it cannot be told.
@@ -3378,7 +3418,11 @@
                     }
                     if (!behind) return;
                     if (separating && mine === playing) await readSeparators(times.at, times.end, times.wall, seen, mine);
-                    if (thumbnailsUrl !== null && mine === playing) await lookForLogo(times.at, times.end, mine);
+                    if (thumbnailsUrl !== null && mine === playing) {
+                        // A marked break's tail is read about its end only.
+                        const at = tailing ? markEnd(times.at) : times.at;
+                        if (at !== null) await lookForLogo(at, times.end, mine, !tailing);
+                    }
                 } catch (e) {
                     logoState = 'error: ' + String(e && e.message).slice(0, 40);
                 } finally {
@@ -3436,7 +3480,13 @@
                                 // or where the pictures place it.
                                 const s = spans.filter(here)[0];
                                 const reached = guesses.filter(g => g[1] <= times.end - LIVE_MARGIN_S);
-                                const inside = marked.filter(here)[0] || (s && [s[0], s.placed ? s[1] : AdRule.askedEnd(s, reached)]) || guesses.filter(here)[0];
+                                // A marked break goes on over its tail where the pictures read about its end
+                                // show one, and to the end of another mark that holds that.
+                                const tailed = b => {
+                                    const t = tailing && livePictures !== null ? AdRule.tail(b[1], livePictures.each, livePictures.channel) : null;
+                                    return t === null ? b : AdRule.reachSeparated([b[0], t], marked);
+                                };
+                                const inside = marked.map(tailed).filter(here)[0] || (s && [s[0], s.placed ? s[1] : AdRule.askedEnd(s, reached)]) || guesses.filter(here)[0];
                                 if (inside) {
                                     const target = env.mediaTime(inside[1]);
                                     if (typeof target === 'number' && isFinite(target) && target > now) end = target;

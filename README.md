@@ -32,7 +32,12 @@ the native Molotov streamer is unavailable.
   live stream marks (SCTE-35 in its manifest, or the shape of its periods: a
   jingle between two stretches of adverts, or, on a stream that shows that
   shape, one stretch of one to seven minutes between two longer ones), read
-  from the manifest every half minute; what it does not mark, from the logo that
+  from the manifest every half minute, and where the sender gives the channel's
+  pictures as `tail_thumbnails_url` (TF1, TMC, TFX, TF1 Séries Films and LCI,
+  whose own adverts, trailers and sponsors' cards follow those the stream
+  marks), on past each mark to 24 s before the channel's logo comes back, read
+  in the pictures about each mark's end only, where the programme is not back
+  yet there; what it does not mark, from the logo that
   sits in a corner through the programme (the channel's, in an upper corner,
   before a show's own lower down, though a picture with the show's, when it
   stands out clearly, is the programme's too; where none stands out, the channel's found earlier or in

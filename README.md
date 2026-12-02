@@ -69,8 +69,9 @@ the native Molotov streamer is unavailable.
   can begin before its logo shows (a picture where the logo scores 0.4 of
   its usual share or more counts as the programme, as over a documentary's
   black and white opening, and a picture or two without the logo do not
-  hold that return back when the logo shows just before them, as over an
-  opening where it flickers), and only by the channel's own logo, as a
+  hold that return back when the logo shows just before them, nor three
+  when the picture before them shows it as clearly as the programme does,
+  as over an opening where it flickers), and only by the channel's own logo, as a
   show's own can come back after its programme; where the logo shows more than
   32 s in a row in it, the blacks joined two blocks of adverts around a piece
   of the programme and give no break; where the channel's own logo is away
@@ -107,8 +108,9 @@ the native Molotov streamer is unavailable.
   where the run of blacks took in some of the programme's, past pictures of it
   where the logo scores 0.4 of its usual share or more, as over a busy
   opening, and past a picture or two of it without the logo where the logo
-  shows just before them, a dark one or one of an opening where the logo
-  flickers. Nothing is skipped
+  shows just before them, or three where the picture before them shows it
+  as clearly as the programme does, dark ones or ones of an opening where
+  the logo flickers. Nothing is skipped
   unasked, and nothing is offered at
   the live point; the blacks are read up to a second before it, but never in
   the stream's newest 8 seconds. The status carries what the search is at as `customData.ad_skip`, with

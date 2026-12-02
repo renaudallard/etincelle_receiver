@@ -1801,7 +1801,11 @@
             // programme where the blacks run on into it, or a logo that flickers over a busy opening
             // (on Gulli in December 2026, a break was placed to 44 s into a cartoon's opening without).
             // Of the landings checked by eye, it moved 8 of 84 in recordings and 15 of 70 live 8 to 56 s
-            // earlier in the break.
+            // earlier in the break. One more where the one before them has BACK of it, as the
+            // programme's pictures do: on Canal J in December 2026, the logo scored 0.44, 0.44 and 0.29
+            // after 0.87 over a cartoon's opening, and a break was placed 12 s into it without. That
+            // moved 1 of 84 landings in recordings, 2 of 318 live and 1 of 149 tails 24 to 32 s
+            // earlier, and dropped one tail of trailers and adverts.
             const DARK = 2;
             // How much of either logo a picture must have for the walk back to where the programme
             // comes back to go over it, less than GONE: over a busy opening the logo scores less (on
@@ -2006,11 +2010,11 @@
             // (as programme() has them, in order, none outside the recording): from the picture after
             // the last of the programme before it, to the picture before the first of the programme
             // after it, walked back over those with FAINT of either logo or more, and over DARK or
-            // fewer with less where one with GONE of it comes before them, but not past the first after
-            // its second black, as its blacks may run on into the programme's. Each null where the
-            // pictures do not tell, as at the end of a recording. With the share of its pictures
-            // without the logo, how many it has, and how long after its second black the first of them
-            // without the logo comes.
+            // fewer with less where one with GONE of it comes before them, or one more where it has
+            // BACK, but not past the first after its second black, as its blacks may run on into the
+            // programme's. Each null where the pictures do not tell, as at the end of a recording.
+            // With the share of its pictures without the logo, how many it has, and how long after its
+            // second black the first of them without the logo comes.
             function placed(s, pictures) {
                 const core = pictures.filter(p => p[1] !== null && p[0] >= s[0] && p[0] <= s[1]);
                 const away = core.filter(p => p[3]).map(p => p[0] - s[0]).concat([Infinity])[0];
@@ -2036,11 +2040,12 @@
                             continue;
                         }
                         // A dark picture or two of the programme, or of its logo flickering, does not
-                        // end the walk when the logo shows again before them.
+                        // end the walk when the logo shows again before them, nor three when it shows
+                        // there as through the programme.
                         let over = 0;
-                        for (let d = 2; d <= DARK + 1 && over === 0; d++) {
+                        for (let d = 2; d <= DARK + 2 && over === 0; d++) {
                             if (k - d > floor && pictures.slice(k - d, k).every(p => p[1] !== null) &&
-                                either(pictures[k - d]) >= GONE) over = d;
+                                either(pictures[k - d]) >= (d > DARK + 1 ? BACK : GONE)) over = d;
                         }
                         if (over === 0) break;
                         k -= over;

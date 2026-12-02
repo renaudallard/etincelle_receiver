@@ -73,8 +73,14 @@ the native Molotov streamer is unavailable.
   opening where it flickers), and only by the channel's own logo, as a
   show's own can come back after its programme; where the logo shows more than
   32 s in a row in it, the blacks joined two blocks of adverts around a piece
-  of the programme and give no break; and a logo guess runs on into such
-  blacks only once they are placed);
+  of the programme and give no break; where the channel's own logo is away
+  from 90 s to 20 minutes, over a picture or two with it or not read, around
+  four blacks or more no more than three minutes apart, too few or too far
+  apart for a break by them alone, that is a break too once the pictures
+  place it, and only then, of the blacks from the last picture with the logo
+  to 20 s after it comes back, as a programme's end credits on black can have
+  some just before the adverts; and a logo guess runs on into such blacks only
+  once they are placed);
   and in a
   recording (what the sender says is one, with `recording` in
   the `customData`), from its thumbnail strips the same way, or for an older

@@ -61,7 +61,9 @@ the native Molotov streamer is unavailable.
   Paris Première, M6, Gulli, Canal J, TIJI and AB 1), such a break ends two
   pictures before the pictures show the
   programme back, as its blacks can run on into the programme and a programme
-  can begin before its logo shows (a picture or two without the logo do not
+  can begin before its logo shows (a picture where the logo scores 0.4 of
+  its usual share or more counts as the programme, as over a documentary's
+  black and white opening, and a picture or two without the logo do not
   hold that return back when the logo shows just before them, as over an
   opening where it flickers), and only by the channel's own logo, as a
   show's own can come back after its programme; where the logo shows more than
@@ -91,9 +93,11 @@ the native Molotov streamer is unavailable.
   runs from where the programme stops (the card before the adverts, when the
   channel's logo stands out clearly, else its second black) to where it comes
   back (the card after them, two pictures sooner when the logo is faint), even
-  where the run of blacks took in some of the programme's, and past a picture
-  or two of it without the logo where the logo shows just before them, a dark
-  one or one of an opening where the logo flickers. Nothing is skipped
+  where the run of blacks took in some of the programme's, past pictures of it
+  where the logo scores 0.4 of its usual share or more, as over a busy
+  opening, and past a picture or two of it without the logo where the logo
+  shows just before them, a dark one or one of an opening where the logo
+  flickers. Nothing is skipped
   unasked, and nothing is offered at
   the live point; the blacks are read up to a second before it, but never in
   the stream's newest 8 seconds. The status carries what the search is at as `customData.ad_skip`, with

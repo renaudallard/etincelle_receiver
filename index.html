@@ -1819,6 +1819,37 @@
             // the blacks can join into one break, shows it for a minute or more. As the etincelle
             // apps' BreakGuess.INNER, nine pictures 4 s apart.
             const INNER_S = 32;
+            // A run of pictures with the logo inside a break by the blacks is advertisers' marks in the
+            // logo's corner, not a piece of the programme, where the blacks about it are those of
+            // adverts, and after it the pictures have the logo away in a row up to MARKS_AFTER_S or
+            // more past its last, with MARKS_BLACKS of the blacks or more in them, more adverts,
+            // before the break ends. An advert lasts a multiple of SLOT_S and a black of 12 or 13
+            // frames follows it: from one black's end to the next there is one advert's slot, a
+            // multiple of SLOT_S, of INNER_S at the most, plus SLOT_BLACK_S, or two where the black
+            // between them was not found, no more than SLOT_SHORT_S shorter or SLOT_LONG_S longer;
+            // a fade or a held picture of the programme, which reads as a black, falls anywhere. Of
+            // the 5036 gaps between the blacks of the live breaks kept in December 2026, 3952 were
+            // one slot, 60 or 20 ms short or 20 ms long, and 322 two, 80 ms short to 40 ms long; of
+            // the others the nearest was 100 ms long. The two bounds lie between what a gap can be,
+            // a frame being 40 ms. Of 19 live breaks dropped in 53 hours of eight channels in
+            // December 2026 for the logo showing longer than INNER_S, 17 were adverts with a brand
+            // in the logo's corner (two in a row, or one beside a card of the channel's) and 2 the
+            // programme back while the blacks ran on into it: the blacks about those were 87 and
+            // 172 s apart and the logo away 8 s at the most after them, where those about the 6
+            // this takes for marks were 15.48 to 45.96 s apart, each a slot, and the logo away 64 s
+            // or more after them. On a live channel only, where those were: a recording's breaks
+            // are as before. As the etincelle apps' PlacedBreaks.MARKS_AFTER_MS.
+            const MARKS_AFTER_S = 60;
+            const MARKS_BLACKS = 2;
+            const SLOT_S = 5;
+            const SLOT_BLACK_S = 0.5;
+            const SLOT_SHORT_S = 0.09;
+            const SLOT_LONG_S = 0.05;
+            // A picture shows what is on some seconds after its time, the same on a channel and
+            // other on another: 1.9 to 8.3 s on the eight measured in December 2026, by the pictures
+            // that fell on a black between two adverts. Between LATE_LEAST_S and LATE_MOST_S here.
+            const LATE_LEAST_S = 1;
+            const LATE_MOST_S = 10;
             // A live channel's stretch without the logo for AWAY_SPAN_S or more, and no longer than a
             // break by it (LOGO_MAX_S), over AWAY_OVER or fewer pictures in a row with it or not read,
             // is a break by its blacks too where AWAY_BLACKS of them or more are in it, none more than
@@ -2067,21 +2098,77 @@
                 return { from, to, gone: core.filter(p => p[3]).length / Math.max(1, core.length), seen: core.length, away };
             }
 
-            // How long the longest run of pictures with the logo from from to to lasts, from its first
-            // picture to its last.
-            function shown(pictures, from, to) {
-                let first = null;
-                let most = 0;
-                for (const p of pictures) {
-                    // One not read tells nothing: it neither ends a run nor begins one.
-                    if (p[0] < from || p[0] > to || p[1] === null) continue;
-                    if (!p[3]) {
-                        if (first === null) first = p[0];
-                        most = Math.max(most, p[0] - first);
-                    } else {
-                        first = null;
-                    }
+            // The blacks ending at ends, in order, one that several renditions found counted once (see
+            // SEP_SAME_S).
+            function once(ends) {
+                const out = [];
+                for (const e of ends.slice().sort((x, y) => x - y)) if (out.length === 0 || e - out[out.length - 1] > SEP_SAME_S) out.push(e);
+                return out;
+            }
+
+            // Whether from one black's end to the next, gap s later, there is one advert's slot, or
+            // two (see SLOT_S).
+            function slot(gap) {
+                for (const n of [1, 2]) {
+                    const length = gap - n * SLOT_BLACK_S;
+                    const k = Math.round(length / SLOT_S);
+                    const off = length - k * SLOT_S;
+                    if (k >= n && k * SLOT_S <= n * INNER_S && off >= -SLOT_SHORT_S && off <= SLOT_LONG_S) return true;
                 }
+                return false;
+            }
+
+            // Whether the run of pictures with the logo from the first to the last of inside, those of
+            // a break, is advertisers' marks by its blacks, each once and in order (see
+            // MARKS_AFTER_S). As a picture shows what is on LATE_LEAST_S to LATE_MOST_S after its
+            // time, the blacks about the run are those from the last at or before its first
+            // picture's, the least later, to the first after its last's, the most later, and one of
+            // them at least is within what it shows however late, which it cuts as adverts are: a
+            // piece with none, between two slots, could be the programme's. One not read after it
+            // may have the logo: it ends what is known to be away.
+            function marks(inside, first, last, blacks) {
+                const from = inside[first][0];
+                const to = inside[last][0];
+                let lo = -1;
+                while (lo + 1 < blacks.length && blacks[lo + 1] <= from + LATE_LEAST_S) lo++;
+                const hi = blacks.findIndex(e => e > to + LATE_MOST_S);
+                if (lo < 0 || hi < 0 || !blacks.some(e => e > from + LATE_MOST_S && e < to + LATE_LEAST_S)) return false;
+                for (let i = lo + 1; i <= hi; i++) if (!slot(blacks[i] - blacks[i - 1])) return false;
+                // The pictures without the logo after it, and the blacks within what they show however
+                // late: not one of the run's own.
+                let after = null;
+                let until = to;
+                for (let i = last + 1; i < inside.length && inside[i][1] !== null && inside[i][3]; i++) {
+                    if (after === null) after = inside[i][0];
+                    until = inside[i][0];
+                }
+                return after !== null && until - to >= MARKS_AFTER_S && blacks.filter(e => e > after + LATE_MOST_S && e <= until + LATE_LEAST_S).length >= MARKS_BLACKS;
+            }
+
+            // How long the longest run of pictures with the logo from from to to lasts, from its first
+            // picture to its last, not counting one that is advertisers' marks by the blacks ending at
+            // ends (see marks): with none of them told, no run is.
+            function shown(pictures, from, to, ends) {
+                const inside = pictures.filter(p => p[0] >= from && p[0] <= to);
+                const blacks = once(ends);
+                let most = 0;
+                let first = null;
+                let last = null;
+                const close = () => {
+                    if (first !== null && inside[last][0] - inside[first][0] > most && !marks(inside, first, last, blacks)) most = inside[last][0] - inside[first][0];
+                    first = null;
+                };
+                inside.forEach((p, k) => {
+                    // One not read tells nothing: it neither ends a run nor begins one.
+                    if (p[1] === null) return;
+                    if (p[3]) {
+                        close();
+                    } else {
+                        if (first === null) first = k;
+                        last = k;
+                    }
+                });
+                close();
                 return most;
             }
 
@@ -2089,11 +2176,14 @@
             // its pictures, step s apart, the logo learnt strong or not: where they have it away from
             // BREAK_GONE of those in it, within AWAY_WITHIN_S of its second black, and the programme
             // comes back after it, placed by them as from and to (see placed), as long as they show
-            // the logo no longer than INNER_S in a row there: from where the programme stops when the
-            // logo is strong, else from its second black, to where it comes back, WEAK_EARLY pictures
-            // sooner when the logo is not strong. Otherwise where it lies within one of guesses by the
-            // captions and pictures: its blacks may run on into those of the programme, and only its
-            // pictures can tell where it ends. Not where they have the programme back by its start.
+            // the logo no longer than INNER_S in a row there (no run is taken for advertisers' marks
+            // in a recording: none was checked there, and what is placed begins where the programme
+            // stops, whose own end before its adverts could pass for them): from where the programme
+            // stops when the logo is strong, else from its second black, to where it comes back,
+            // WEAK_EARLY pictures sooner when the logo is not strong. Otherwise where it lies within
+            // one of guesses by the captions and pictures: its blacks may run on into those of the
+            // programme, and only its pictures can tell where it ends. Not where they have the
+            // programme back by its start.
             function recordingSeparated(separated, guesses, pictures, step, strong, place) {
                 const out = [];
                 for (const s of separated) {
@@ -2103,7 +2193,7 @@
                     if (p !== null && agree(p) && to !== null && to > from) {
                         // Showing the logo too long: a piece of the programme the blacks joined to the
                         // adverts on both sides, which no guess around it makes a break.
-                        if (shown(pictures, from, to) <= INNER_S) out.push(Object.assign([s[0], s[1]], { first: s.first, from, to }));
+                        if (shown(pictures, from, to, []) <= INNER_S) out.push(Object.assign([s[0], s[1]], { first: s.first, from, to }));
                     } else if (p !== null && agree(p) && to !== null) {
                         // The programme back by its start: a skip by its blacks would only go over some
                         // of it.
@@ -2122,21 +2212,22 @@
             // and TIJI in December 2026, up to 4 s of it with a strong logo), where they have it away
             // from BREAK_GONE of those in it, within AWAY_WITHIN_S of its second black, as [second
             // black, end] with first and placed; null where they show the logo longer than INNER_S in
-            // a row up to there, a piece of the programme the blacks joined to the adverts on both
-            // sides, which is then no break by them, or have the programme back by its second black,
+            // a row up to there, advertisers' marks aside by the blacks ending at ends (see shown), a
+            // piece of the programme the blacks joined to the adverts on both sides, which is then no
+            // break by them, or have the programme back by its second black,
             // where a skip by its blacks would only go over some of it; s itself where they do not
             // tell yet, as before the programme is back, or where the logo they were read by is not
             // the channel's, learnt in an upper corner (channel), but a show's own: that may come back
             // after its programme does (on M6 in December 2026, 12 s after it). Not where it begins:
             // before its second black, the end of a programme and its credits can pass for its start.
             // As the etincelle apps' PlacedBreaks.live.
-            function livePlaced(s, pictures, step, channel) {
+            function livePlaced(s, pictures, step, channel, ends = []) {
                 if (!channel) return s;
                 const p = placed(s, pictures);
                 const to = back(p, step, false);
                 if (to === null || !agree(p)) return s;
                 if (to <= s[0]) return null;
-                return shown(pictures, s[0], to) <= INNER_S ? Object.assign([s[0], to], { first: s.first, placed: true }) : null;
+                return shown(pictures, s[0], to, ends) <= INNER_S ? Object.assign([s[0], to], { first: s.first, placed: true }) : null;
             }
 
             // The breaks the blacks ending at ends (s) make where the pictures of a live channel (as
@@ -2195,8 +2286,8 @@
             // awaySeparated), only once placed, as the pictures alone make them breaks. As the
             // etincelle apps' AdBreaks.liveSeparated.
             function liveSeparated(separated, ends, pictures, step, channel) {
-                const away = channel ? awaySeparated(ends, pictures, step, separated).map(s => livePlaced(s, pictures, step, true)).filter(s => s !== null && s.placed) : [];
-                return separated.map(s => livePlaced(s, pictures, step, channel)).filter(s => s !== null).concat(away);
+                const away = channel ? awaySeparated(ends, pictures, step, separated).map(s => livePlaced(s, pictures, step, true, ends)).filter(s => s !== null && s.placed) : [];
+                return separated.map(s => livePlaced(s, pictures, step, channel, ends)).filter(s => s !== null).concat(away);
             }
 
             // The cues of a caption segment, a TTML document in its container, as [time, text]: each
@@ -2513,8 +2604,9 @@
             // each segment read by its key (its rendition's height and its time) with its time (s since
             // 1970), those that could not be read with how many times, and the breaks they make, with
             // where all those they were made from end, for the breaks the pictures add (see
-            // AdRule.awaySeparated). For the status: how many reads failed, and why the last one did.
-            // Whether segments are read whole.
+            // AdRule.awaySeparated) and the advertisers' marks they tell (see AdRule.marks). For the
+            // status: how many reads failed, and why the last one did. Whether segments are read
+            // whole.
             let separating = false;
             let separatorsState = 'none';
             let videoSegments = [];

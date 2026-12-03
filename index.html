@@ -2134,23 +2134,32 @@
             // read: AWAY_BLACKS or more of them, each counted once, none more than AWAY_GAP_S from the
             // next, after the picture before the first and up to AWAY_AROUND_S after the last, as
             // separatedBreaks gives a break; none that lies over one of separated, as it gives them, or
-            // over another so found. To be kept once placed (see liveSeparated).
+            // over another so found. Only a stretch that follows a picture read with the logo: one
+            // that begins the pictures read, as when the playback starts in it, or follows one not
+            // read, may have begun long before, past LOGO_MAX_S. To be kept once placed (see
+            // liveSeparated).
             function awaySeparated(ends, pictures, step, separated) {
                 const stretches = [];
                 let run = null;
                 let showing = 0;
-                for (const p of pictures) {
+                let after = false;
+                for (let i = 0; i < pictures.length; i++) {
+                    const p = pictures[i];
                     if (p[1] !== null && p[3]) {
-                        if (run === null) run = [p[0], p[0]];
-                        else run[1] = p[0];
+                        if (run === null) {
+                            run = [p[0], p[0]];
+                            after = i > 0 && pictures[i - 1][1] !== null && !pictures[i - 1][3];
+                        } else {
+                            run[1] = p[0];
+                        }
                         showing = 0;
                     } else if (run !== null && ++showing > AWAY_OVER) {
-                        stretches.push(run);
+                        if (after) stretches.push(run);
                         run = null;
                         showing = 0;
                     }
                 }
-                if (run !== null) stretches.push(run);
+                if (run !== null && after) stretches.push(run);
                 const sorted = ends.slice().sort((x, y) => x - y);
                 const overlaps = (s, list) => list.some(b => s.first < b[1] && s[1] > b.first);
                 const out = [];

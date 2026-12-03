@@ -1842,6 +1842,18 @@
             // the logo for 12 to 16 s. Each of the 38 tails checked by eye in December 2026 so ended 12 s
             // or more before it. As the etincelle apps' PlacedBreaks.TAIL_EARLY_MS.
             const TAIL_EARLY_S = 24;
+            // Captions typed live, as a programme broadcast live has them, come a few words at a time,
+            // each line growing out of the one before it within seconds, where adverts, trailers and
+            // recorded programmes have whole lines: a line of TYPED_LEAST characters or more that the
+            // next begins with and adds to, within TYPED_WITHIN_S of it. On TF1 in December 2026, the
+            // 13 o'clock news opens with no logo for 40 s and a tail ended 8 and 12 s into it; its
+            // first line is typed 8 s after it opens. Of 214 tails on the five channels, 12 had such
+            // lines, all in a programme, and only that one before its logo was back. Caption segments
+            // follow each other within TYPED_GAP_S where none is missing, and a cue begins in its own
+            // segment, within TYPED_GAP_S too (all 243 000 of two days on the five channels did).
+            const TYPED_LEAST = 4;
+            const TYPED_WITHIN_S = 3;
+            const TYPED_GAP_S = 0.5;
             // The most bytes a segment's header is read to, and the most frames it may list.
             const MOOF_MAX = 65536;
             const MOST_FRAMES = 10000;
@@ -2187,17 +2199,93 @@
                 return separated.map(s => livePlaced(s, pictures, step, channel)).filter(s => s !== null).concat(away);
             }
 
+            // The cues of a caption segment, a TTML document in its container, as [time, text]: each
+            // paragraph with something to read, at its begin (hours, minutes and seconds, of so many
+            // digits at most) counted from origin (s), its text without its tags, in the order they
+            // come; null when it does not hold such a document to its end (its closing, or the
+            // opening of one with nothing in it, closed at once), as an error page served for one,
+            // or with a CDATA section, a paragraph left open, or one to read whose begin is not told
+            // so: what is not understood is not read. Read in one pass. As the etincelle apps'
+            // PlacedBreaks.cues.
+            function cues(body, origin) {
+                if (!/<\/(?:[A-Za-z][A-Za-z0-9_.-]*:)?tt[ \t\r\n]*>|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?tt(?:[ \t\r\n][^<>]*)?\/>/.test(body)) return null;
+                if (body.indexOf('<![CDATA[') !== -1) return null;
+                const out = [];
+                const open = /<(?:[A-Za-z][A-Za-z0-9_.-]*:)?p((?:[ \t\r\n][^<>]*)?)>/g;
+                const close = /<\/(?:[A-Za-z][A-Za-z0-9_.-]*:)?p[ \t\r\n]*>/g;
+                let m;
+                while ((m = open.exec(body)) !== null) {
+                    // One closed as it opens has nothing to read.
+                    if (m[1].slice(-1) === '/') continue;
+                    close.lastIndex = open.lastIndex;
+                    const end = close.exec(body);
+                    if (end === null) return null;
+                    const words = body.slice(open.lastIndex, end.index).replace(/<[^<>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+                    if (words !== '') {
+                        const begin = /[ \t\r\n]begin="([0-9]{1,9}):([0-9]{1,2}):([0-9]{1,2}(?:\.[0-9]{1,9})?)"/.exec(m[1]);
+                        if (begin === null) return null;
+                        out.push([origin + Number(begin[1]) * 3600 + Number(begin[2]) * 60 + Number(begin[3]), words]);
+                    }
+                    open.lastIndex = close.lastIndex;
+                }
+                return out;
+            }
+
+            // The captions read over the caption segments listed ({time, duration, cues: its cues, or
+            // null when it was not read}, in order of time), from from on: {until, each}, each the
+            // cues in order of time, a shorter one first of two at once, until how far the segments
+            // read follow each other from from: to the first not read, missing, of no length,
+            // whose time no number gives, or with a cue that is not of its own time, as one counted
+            // on another clock would be. As the etincelle apps' PlacedBreaks.captions.
+            function captions(segments, from) {
+                let until = from;
+                const each = [];
+                for (const s of segments) {
+                    if (s.time + s.duration <= until) continue;
+                    if (!Array.isArray(s.cues) || !(s.duration > 0) || !(s.time <= until + TYPED_GAP_S)) break;
+                    if (s.cues.some(c => !(c[0] >= s.time - TYPED_GAP_S && c[0] <= s.time + s.duration + TYPED_GAP_S))) break;
+                    for (const c of s.cues) each.push(c);
+                    until = s.time + s.duration;
+                }
+                each.sort((a, b) => a[0] - b[0] || a[1].length - b[1].length);
+                return { until, each };
+            }
+
+            // The time of the first of cues ([time, text], in order of time) that the next grows out
+            // of, as a line typed live does (see TYPED_LEAST); null when none does. As the etincelle
+            // apps' PlacedBreaks.typed.
+            function typed(cues) {
+                for (let i = 1; i < cues.length; i++) {
+                    const a = cues[i - 1];
+                    const b = cues[i];
+                    if (a[1].length >= TYPED_LEAST && b[1].length > a[1].length && b[1].indexOf(a[1]) === 0 && b[0] - a[0] <= TYPED_WITHIN_S) return a[0];
+                }
+                return null;
+            }
+
             // Where the break the stream marks to end at end (seconds since 1970) ends with its tail, by
             // the pictures read about there (as placed() has them): TAIL_EARLY_S before the programme
             // comes back after it, where that is later than end; null where they do not tell, the logo
             // they were read by is not the channel's (channel), or the programme is back by then. On
             // TF1, TMC, TFX, TF1 Séries Films and LCI in December 2026, the channel's own adverts,
-            // trailers and sponsors' cards followed those the stream marks for 10 s to 8 minutes. As
-            // the etincelle apps' PlacedBreaks.tail.
-            function tail(end, pictures, channel) {
+            // trailers and sponsors' cards followed those the stream marks for 10 s to 8 minutes. With
+            // the caption segments read about there (read, as captions() takes them), the programme is
+            // back by the first line typed live after end, when that comes before the pictures have
+            // it back; null where they were not read from end to TYPED_WITHIN_S past there, a line
+            // typed then still telling: so with none of them. With null for them, by the pictures
+            // alone, as a test asks. As the etincelle apps' PlacedBreaks.tail.
+            function tail(end, pictures, channel, read) {
                 if (!channel) return null;
                 const to = placed(Object.assign([end, end], { first: end }), pictures).to;
-                return to !== null && to - TAIL_EARLY_S > end ? to - TAIL_EARLY_S : null;
+                if (to === null) return null;
+                let back = to;
+                if (read !== null) {
+                    const said = captions(read === undefined ? [] : read, end);
+                    if (!(said.until >= to + TYPED_WITHIN_S)) return null;
+                    const live = typed(said.each.filter(c => c[0] >= end));
+                    if (live !== null && live < to) back = live;
+                }
+                return back - TAIL_EARLY_S > end ? back - TAIL_EARLY_S : null;
             }
 
             // Whether the pictures of a break, as placed() gives them, have the logo away from enough of
@@ -2234,7 +2322,7 @@
                 return out;
             }
 
-            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, awaySeparated, liveSeparated, tail, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
+            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, awaySeparated, liveSeparated, tail, cues, captions, typed, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
         })();
         // </ad-rule>
 
@@ -2283,6 +2371,10 @@
             // read again at each look.
             const KEPT_S = FAR_S + MORE_S;
             const TRIES = 3;
+            // A caption segment is a kilobyte or two: one longer than this is not one. And the most of
+            // them read about a mark's end: 25 minutes of them, longer than a tail may last.
+            const CAPTION_MOST = 20000;
+            const CAPTIONS_MOST = 400;
             // A channel's blacks between adverts (see AdRule.separatorEnds) are read from the first
             // bytes of each segment, its header (2609 bytes in every rendition of these channels in
             // November 2026; more is read when it is longer), this far on each side of the playhead:
@@ -2372,6 +2464,14 @@
             // (see AdRule.tail), on the channels the sender says: they are then read only about each
             // mark's end, and nothing is guessed from them.
             let tailing = false;
+            // The caption track of such a channel: its segments as the manifest last listed them (see
+            // captionSegmentsOf), the cues of each one read, by its key, those that could not be read
+            // with how many times, and the caption segments the last look read about a mark's end,
+            // with its pictures, as AdRule.tail takes them: none before a look, which tells no tail.
+            let captionSegments = [];
+            let saidRead = new Map();
+            let saidMisses = new Map();
+            let liveSaid = [];
             // The searches of the recording loaded that failed, for each to wait twice as long as the one before.
             let recordingFails = 0;
             const known = new Map();
@@ -2488,6 +2588,10 @@
                     found = [];
                     livePictures = null;
                     livePlaced = [];
+                    captionSegments = [];
+                    saidRead = new Map();
+                    saidMisses = new Map();
+                    liveSaid = [];
                     logo = null;
                     logoState = 'none';
                     learntAt = -Infinity;
@@ -3016,6 +3120,7 @@
                     });
                     marked = AdRule.markedBreaks(stretches);
                     markedState = 'periods ' + periods.length + ', breaks ' + marked.length;
+                    if (tailing) captionSegments = captionSegmentsOf(mpd, zero);
                     if (separating) {
                         videoSegments = videoSegmentsOf(mpd, zero);
                         playedSegments = playedSegmentsOf(mpd, zero, videoSegments);
@@ -3030,6 +3135,59 @@
                 } catch (e) {
                     if (mine === playing) markedState = 'error: ' + String(e && e.message).slice(0, 40);
                 }
+            }
+
+            // The segments of the caption track of a live manifest, in order: of each period, those of
+            // the text set whose role is caption, or else of its last one, as {time (s since 1970),
+            // duration, url, origin: where its cues' times count from, key}: only from a timeline,
+            // whose times are the segments' own.
+            function captionSegmentsOf(mpd, zero) {
+                const out = [];
+                const now = Date.now() / 1000;
+                const top = baseOf(mpd, manifestUrl);
+                for (const period of children(mpd, 'Period')) {
+                    const start = zero + (seconds(period.getAttribute('start')) || 0);
+                    const sets = children(period, 'AdaptationSet').filter(s => s.getAttribute('contentType') === 'text');
+                    const set = sets.filter(s => children(s, 'Role').some(r => r.getAttribute('value') === 'caption'))[0] || sets[sets.length - 1];
+                    const rep = set && children(set, 'Representation')[0];
+                    const template = rep && (children(set, 'SegmentTemplate')[0] || children(rep, 'SegmentTemplate')[0]);
+                    if (!template || !children(template, 'SegmentTimeline')[0]) continue;
+                    const origin = start - Number(template.getAttribute('presentationTimeOffset') || 0) / Number(template.getAttribute('timescale') || 1);
+                    const base = baseOf(rep, baseOf(set, baseOf(period, top)));
+                    for (const segment of segmentsOf(set, base, now - start, rep)) {
+                        const time = start + segment.time;
+                        out.push({ time, duration: segment.duration, url: segment.url, origin, key: Math.round(time * 100) });
+                    }
+                }
+                return out;
+            }
+
+            // The caption segments from from to to (s since 1970), CAPTIONS_MOST of them at the most,
+            // as AdRule.tail takes them: those not read yet are read first, one that cannot be had, or
+            // is too long or not the document to be one, asked for again the next times, TRIES of them.
+            async function readSaid(from, to, mine) {
+                const wanted = captionSegments.filter(s => s.time < to && s.time + s.duration > from).slice(0, CAPTIONS_MOST);
+                const todo = wanted.filter(s => !saidRead.has(s.key) && (saidMisses.get(s.key) || 0) < TRIES);
+                await each(todo, 4, async s => {
+                    // Another stream was loaded meanwhile: nothing more is asked for this one.
+                    if (mine !== playing) return;
+                    try {
+                        const body = await text(s.url);
+                        // Nor is what was asked for it kept: its times may be another's too.
+                        if (mine !== playing) return;
+                        const cues = body.length > CAPTION_MOST ? null : AdRule.cues(body, s.origin);
+                        if (cues === null) throw new Error('not a caption segment');
+                        saidRead.set(s.key, cues);
+                        saidMisses.delete(s.key);
+                    } catch (e) {
+                        if (mine === playing) saidMisses.set(s.key, (saidMisses.get(s.key) || 0) + 1);
+                    }
+                });
+                if (mine !== playing) return [];
+                const old = (from - KEPT_S) * 100;
+                for (const key of Array.from(saidRead.keys())) if (key < old) saidRead.delete(key);
+                for (const key of Array.from(saidMisses.keys())) if (key < old) saidMisses.delete(key);
+                return wanted.map(s => ({ time: s.time, duration: s.duration, cues: saidRead.has(s.key) ? saidRead.get(s.key) : null }));
             }
 
             // The segments of the video renditions of a live manifest that AdRule.BLACKS lists, the
@@ -3465,6 +3623,14 @@
                         const show = logo.lower && lowerScores.has(time) ? lowerScores.get(time) / logo.lower.usual : null;
                         return [time, scores.get(time) / logo.usual, show, gone];
                     });
+                    // A marked break's tail is told by the captions too (see AdRule.tail): those about
+                    // the same pictures are read first, for the two to be taken together.
+                    if (tailing) {
+                        // Not by a show's own logo, which tells no tail.
+                        const said = logo.channel && each.length > 0 ? await readSaid(each[0][0], each[each.length - 1][0], mine) : [];
+                        if (mine !== playing) return;
+                        liveSaid = said;
+                    }
                     livePictures = { channel: logo.channel, each };
                 }
                 for (const time of Array.from(scores.keys())) if (time < at - KEPT_S) scores.delete(time);
@@ -3578,7 +3744,7 @@
                                 // A marked break goes on over its tail where the pictures read about its end
                                 // show one, and to the end of another mark that holds that.
                                 const tailed = b => {
-                                    const t = tailing && livePictures !== null ? AdRule.tail(b[1], livePictures.each, livePictures.channel) : null;
+                                    const t = tailing && livePictures !== null ? AdRule.tail(b[1], livePictures.each, livePictures.channel, liveSaid) : null;
                                     return t === null ? b : AdRule.reachSeparated([b[0], t], marked);
                                 };
                                 const inside = marked.map(tailed).filter(here)[0] || (s && [s[0], s.placed ? s[1] : AdRule.askedEnd(s, reached)]) || guesses.filter(here)[0];
@@ -3620,6 +3786,7 @@
                     out.found = found.length;
                     if (separating) out.separators = separatorsState;
                     if (placing) out.placed = livePlaced;
+                    if (tailing) out.captions = 'segments ' + captionSegments.length + ', read ' + liveSaid.filter(s => s.cues !== null).length + ' of ' + liveSaid.length;
                     try {
                         const times = liveTimes();
                         out.clock = times === null ? 'none' : Math.round(Date.now() / 1000 - times.end) + ' s behind at the live point';

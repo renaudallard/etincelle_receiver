@@ -37,7 +37,12 @@ the native Molotov streamer is unavailable.
   whose own adverts, trailers and sponsors' cards follow those the stream
   marks), on past each mark to 24 s before the channel's logo comes back, read
   in the pictures about each mark's end only, where the programme is not back
-  yet there; what it does not mark, from the logo that
+  yet there, or to 24 s before the first caption typed live after the mark,
+  when that comes sooner: a programme broadcast live, as the news, is captioned
+  as it is spoken, each line growing out of the one before it, and can open
+  without the logo (the captions about the same pictures are read from the
+  manifest's caption track, and where they could not be, the tail is not
+  offered); what it does not mark, from the logo that
   sits in a corner through the programme (the channel's, in an upper corner,
   before a show's own lower down, though a picture with the show's, when it
   stands out clearly, is the programme's too; where none stands out, the channel's found earlier or in

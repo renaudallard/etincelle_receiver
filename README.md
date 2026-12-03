@@ -79,9 +79,9 @@ the native Molotov streamer is unavailable.
   not read, around four blacks or more no more than three minutes apart, too
   few or too far apart for a break by them alone, that is a break too once
   the pictures place it, and only then, of the blacks from the last picture
-  with the logo to 20 s after it comes back, as a programme's end credits on
-  black can have some just before the adverts; and a logo guess runs on into
-  such blacks only once they are placed);
+  with the logo to 20 s after the last without it, as a programme's end
+  credits on black can have some just before the adverts; and a logo guess
+  runs on into such blacks only once they are placed);
   and in a
   recording (what the sender says is one, with `recording` in
   the `customData`), from its thumbnail strips the same way, or for an older

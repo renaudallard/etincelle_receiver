@@ -2081,7 +2081,8 @@
             // logo is strong, else from its second black, to where it comes back, WEAK_EARLY pictures
             // sooner when the logo is not strong. Otherwise where it lies within one of guesses by the
             // captions and pictures: its blacks may run on into those of the programme, and only its
-            // pictures can tell where it ends.
+            // pictures can tell where it ends. Not where they have the programme back by its start
+            // and show the logo longer than INNER_S in a row in it.
             function recordingSeparated(separated, guesses, pictures, step, strong, place) {
                 const out = [];
                 for (const s of separated) {
@@ -2092,6 +2093,10 @@
                         // Showing the logo too long: a piece of the programme the blacks joined to the
                         // adverts on both sides, which no guess around it makes a break.
                         if (shown(pictures, from, to) <= INNER_S) out.push(Object.assign([s[0], s[1]], { first: s.first, from, to }));
+                    } else if (p !== null && agree(p) && to !== null && shown(pictures, s[0], s[1]) > INNER_S) {
+                        // The same piece, the walk back from the programme's return having gone over
+                        // it to the break's start.
+                        continue;
                     } else if (guesses.some(b => b[0] <= s[0] && s[1] <= b[1])) {
                         out.push(s);
                     }
@@ -2106,18 +2111,20 @@
             // and TIJI in December 2026, up to 4 s of it with a strong logo), where they have it away
             // from BREAK_GONE of those in it, within AWAY_WITHIN_S of its second black, as [second
             // black, end] with first and placed; null where they show the logo longer than INNER_S in
-            // a row up to there, a piece of the programme the blacks joined to the adverts on both
-            // sides, which is then no break by them; s itself where they do not tell yet, as before
-            // the programme is back, or where the logo they were read by is not the channel's, learnt
-            // in an upper corner (channel), but a show's own: that may come back after its programme
-            // does (on M6 in December 2026, 12 s after it). Not where it begins: before its second
-            // black, the end of a programme and its credits can pass for its start. As the etincelle
-            // apps' PlacedBreaks.live.
+            // a row up to there, or in it where they have the programme back by its second black, a
+            // piece of the programme the blacks joined to the adverts on both sides, which is then no
+            // break by them; s itself where they have it back that early otherwise, or do not tell
+            // yet, as before the programme is back, or where the logo they were read by is not the
+            // channel's, learnt in an upper corner (channel), but a show's own: that may come back
+            // after its programme does (on M6 in December 2026, 12 s after it). Not where it begins:
+            // before its second black, the end of a programme and its credits can pass for its start.
+            // As the etincelle apps' PlacedBreaks.live.
             function livePlaced(s, pictures, step, channel) {
                 if (!channel) return s;
                 const p = placed(s, pictures);
                 const to = back(p, step, false);
-                if (to === null || !agree(p) || to <= s[0]) return s;
+                if (to === null || !agree(p)) return s;
+                if (to <= s[0]) return shown(pictures, s[0], s[1]) <= INNER_S ? s : null;
                 return shown(pictures, s[0], to) <= INNER_S ? Object.assign([s[0], to], { first: s.first, placed: true }) : null;
             }
 

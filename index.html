@@ -2509,9 +2509,12 @@
             // read again at each look.
             const KEPT_S = FAR_S + MORE_S;
             const TRIES = 3;
-            // A caption segment is a kilobyte or two: one longer than this is not one. And the most of
-            // them read about a mark's end: 25 minutes of them, longer than a tail may last.
+            // A caption segment is a kilobyte or two: one longer than this (bytes) is not one, live,
+            // nor one of a recording, whose segments were not measured, longer than RECORDED_MOST.
+            // And the most of them read about a mark's end: 25 minutes of them, longer than a tail
+            // may last.
             const CAPTION_MOST = 20000;
+            const RECORDED_MOST = 1000000;
             const CAPTIONS_MOST = 400;
             // A channel's blacks between adverts (see AdRule.separatorEnds) are read from the first
             // bytes of each segment, its header (2609 bytes in every rendition of these channels in
@@ -2796,13 +2799,29 @@
                 return Promise.all(workers).then(() => out);
             }
 
-            async function text(url) {
+            // The text at url; with most, of that many bytes at the most: a longer one is given up
+            // as it comes, not read whole first. Throws where it cannot be had.
+            async function text(url, most) {
                 const abort = new AbortController();
                 const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
                 try {
                     const response = await fetch(url, { credentials: 'omit', signal: abort.signal });
                     if (!response.ok) throw new Error('http ' + response.status);
-                    return await response.text();
+                    if (most === undefined) return await response.text();
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder();
+                    let out = '';
+                    let size = 0;
+                    for (;;) {
+                        const { done, value } = await reader.read();
+                        if (done) return out + decoder.decode();
+                        size += value.length;
+                        if (size > most) {
+                            abort.abort();
+                            throw new Error('too long');
+                        }
+                        out += decoder.decode(value, { stream: true });
+                    }
                 } finally {
                     clearTimeout(timer);
                 }
@@ -2963,7 +2982,7 @@
                     if (mine !== playing) return true;
                     try {
                         // Asked twice: one that fails for a moment would have the whole search made again.
-                        const body = await text(segment.url).catch(() => text(segment.url));
+                        const body = await text(segment.url, RECORDED_MOST).catch(() => text(segment.url, RECORDED_MOST));
                         let m;
                         paragraph.lastIndex = 0;
                         while ((m = paragraph.exec(body)) !== null) {
@@ -3313,10 +3332,10 @@
                     // Another stream was loaded meanwhile: nothing more is asked for this one.
                     if (mine !== playing) return;
                     try {
-                        const body = await text(s.url);
+                        const body = await text(s.url, CAPTION_MOST);
                         // Nor is what was asked for it kept: its times may be another's too.
                         if (mine !== playing) return;
-                        const cues = body.length > CAPTION_MOST ? null : AdRule.cues(body, s.origin);
+                        const cues = AdRule.cues(body, s.origin);
                         if (cues === null) throw new Error('not a caption segment');
                         saidRead.set(s.key, cues);
                         saidMisses.delete(s.key);

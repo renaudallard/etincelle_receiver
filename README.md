@@ -88,7 +88,12 @@ the native Molotov streamer is unavailable.
   two such where a black between two adverts was not found, where a fade or a
   held picture of the programme falls anywhere, and the logo stays away for a
   minute or more after them, with two blacks or more), nor where the programme
-  is back by the second black;
+  is back by the second black; one whose pictures keep the logo more than
+  24 s after its second black is placed, on a live channel, only where its
+  blacks, from the first to the one past those pictures, three slots or
+  more, are each an advert's slot after the one before: adverts that begin
+  the break with a
+  brand in the logo's corner, not the programme still on;
   where the channel's own logo, seen just
   before, is away from 90 s to 20 minutes, over a picture or two with it or
   not read, around four blacks or more no more than three minutes apart, too

@@ -1794,8 +1794,11 @@
             const WEAK_EARLY = 2;
             // A break placed by its pictures must have the logo away within this long of its second
             // black: then that black is in the adverts, not one of the programme's that the run of
-            // blacks took in. Adverts with a brand in the logo's corner kept it at most 16 s.
+            // blacks took in. Adverts with a brand in the logo's corner kept it at most 16 s in the
+            // recordings checked; live, where they keep it longer, the blacks tell (see led), by
+            // LED_SLOTS adverts' slots in a row or more.
             const AWAY_WITHIN_S = 24;
+            const LED_SLOTS = 3;
             // How many pictures in a row without the logo the walk back to where the programme comes
             // back steps over when the logo shows again before them: a dark picture or two of the
             // programme where the blacks run on into it, or a logo that flickers over a busy opening
@@ -2224,13 +2227,15 @@
             // pictures before the programme comes back, whatever the logo's strength, as a programme
             // can begin before its logo shows (its opening dark, or the logo drawn otherwise: on Gulli
             // and TIJI in December 2026, up to 4 s of it with a strong logo), where they have it away
-            // from BREAK_GONE of those in it, within AWAY_WITHIN_S of its second black, as [second
+            // from BREAK_GONE of those in it, within AWAY_WITHIN_S of its second black or after
+            // adverts that begin it with a brand in the logo's corner (see led), as [second
             // black, end] with first and placed; null where they show the logo longer than INNER_S in
             // a row up to there, advertisers' marks aside by the blacks ending at ends (see shown), a
             // piece of the programme the blacks joined to the adverts on both sides, which is then no
             // break by them, or have the programme back by its second black,
             // where a skip by its blacks would only go over some of it; s itself where they do not
-            // tell yet, as before the programme is back, or where the logo they were read by is not
+            // tell yet, as before the programme is back, where the logo is away too late and its
+            // blacks do not tell adverts begin it, or where the logo they were read by is not
             // the channel's, learnt in an upper corner (channel), but a show's own: that may come back
             // after its programme does (on M6 in December 2026, 12 s after it). Not where it begins:
             // before its second black, the end of a programme and its credits can pass for its start.
@@ -2239,9 +2244,36 @@
                 if (!channel) return s;
                 const p = placed(s, pictures);
                 const to = back(p, step, false);
-                if (to === null || !agree(p)) return s;
-                if (to <= s[0]) return null;
-                return shown(pictures, s[0], to, ends) <= INNER_S ? Object.assign([s[0], to], { first: s.first, placed: true }) : null;
+                if (to === null) return s;
+                const kept = () => to > s[0] && shown(pictures, s[0], to, ends) <= INNER_S;
+                const out = Object.assign([s[0], to], { first: s.first, placed: true });
+                if (agree(p)) return kept() ? out : null;
+                return led(s, p, pictures, to, ends) && kept() ? out : s;
+            }
+
+            // Whether the break s of a live channel, whose pictures up to to (p, as placed() gives
+            // them) keep the logo longer than AWAY_WITHIN_S after its second black, begins with
+            // adverts that carry a brand in the logo's corner, not with the programme still on: the
+            // blacks ending at ends, each once, from its first to the first past the picture before
+            // the first without the logo, however late that one shows, are each an advert's slot
+            // after the one before (see slot), LED_SLOTS of them or more: the one that ends at its
+            // second black and those the pictures show. A fade or a held picture of a programme that
+            // goes on past them falls anywhere; one that falls on every slot, as a programme cut to
+            // the lengths of adverts would, is not told from them. Of 9 live breaks left unplaced so
+            // in three days of eight channels in December 2026, 8 were such adverts and one a film's
+            // credits, on for 33 s past two blacks 2.44 s apart: this takes 5 of the 8, each seen on
+            // its pictures from end to end, each by three slots, and leaves the credits.
+            function led(s, p, pictures, to, ends) {
+                if (p.gone < BREAK_GONE) return false;
+                const inside = pictures.filter(q => q[0] >= s[0] && q[0] <= to);
+                const away = inside.findIndex(q => q[1] !== null && q[3]);
+                if (away < 1) return false;
+                const blacks = once(ends);
+                const lo = blacks.findIndex(e => Math.abs(e - s.first) <= SEP_SAME_S);
+                const hi = blacks.findIndex(e => e > inside[away - 1][0] + LATE_MOST_S);
+                if (lo < 0 || hi - lo < LED_SLOTS) return false;
+                for (let i = lo + 1; i <= hi; i++) if (!slot(blacks[i] - blacks[i - 1])) return false;
+                return true;
             }
 
             // The breaks the blacks ending at ends (s) make where the pictures of a live channel (as

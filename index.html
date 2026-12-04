@@ -2975,7 +2975,7 @@
             // when too many could not be read.
             async function captionsOf(segments, mine) {
                 if (segments.length === 0) return null;
-                const paragraph = /<p\b[^>]*>([\s\S]*?)<\/p>/g;
+                const opening = /<p\b[^<>]*>/g;
                 let unread = 0;
                 const spoken = await each(segments, 4, async segment => {
                     // Another stream was loaded meanwhile: nothing more is asked for this one.
@@ -2983,10 +2983,14 @@
                     try {
                         // Asked twice: one that fails for a moment would have the whole search made again.
                         const body = await text(segment.url, RECORDED_MOST).catch(() => text(segment.url, RECORDED_MOST));
-                        let m;
-                        paragraph.lastIndex = 0;
-                        while ((m = paragraph.exec(body)) !== null) {
-                            if (m[1].replace(/<[^>]+>/g, '').trim() !== '') return true;
+                        // Each paragraph, from its opening to the next closing, in one pass.
+                        opening.lastIndex = 0;
+                        while (opening.exec(body) !== null) {
+                            const end = body.indexOf('</p>', opening.lastIndex);
+                            // None closes from here on: nor does any later one.
+                            if (end < 0) break;
+                            if (body.slice(opening.lastIndex, end).replace(/<[^<>]*>/g, '').trim() !== '') return true;
+                            opening.lastIndex = end + 4;
                         }
                         return false;
                     } catch (e) {

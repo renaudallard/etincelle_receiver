@@ -74,7 +74,9 @@ the native Molotov streamer is unavailable.
   can begin before its logo shows (a picture where the logo scores 0.4 of
   its usual share or more counts as the programme, as over a documentary's
   black and white opening, and a picture or two without the logo do not
-  hold that return back when the logo shows just before them, nor three
+  hold that return back when the logo shows just before them, or scores 0.4
+  or more in the two before them, all within 16 s, as over an opening on a
+  bright wall, nor three
   when the picture before them shows it as clearly as the programme does,
   as over an opening where it flickers), and only by the channel's own logo, as a
   show's own can come back after its programme; where the logo shows more than
@@ -121,7 +123,8 @@ the native Molotov streamer is unavailable.
   where the run of blacks took in some of the programme's, past pictures of it
   where the logo scores 0.4 of its usual share or more, as over a busy
   opening, and past a picture or two of it without the logo where the logo
-  shows just before them, or three where the picture before them shows it
+  shows just before them, or scores 0.4 or more in the two before them, all
+  within 16 s, or three where the picture before them shows it
   as clearly as the programme does, dark ones or ones of an opening where
   the logo flickers; one whose pictures have the programme back by its start
   does not count, within a guess or not. Nothing is skipped

@@ -1813,6 +1813,16 @@
             // white opening, and a break was placed 12 s into it without). Of the landings checked by
             // eye, it moved 5 of 84 in recordings and 6 of 131 live 4 to 32 s earlier in the break.
             const FAINT = 0.4;
+            // The walk also steps over DARK pictures or fewer where the two before them have FAINT of
+            // it, the first of the two no longer than this (s) before the picture the walk is at: a
+            // logo that stays faint over a bright opening, then is lost in it (on Gulli in December
+            // 2026, 0.42 and 0.43 then 0.07 over a film's opening on a white wall, and a break was
+            // placed to the film's first seconds without). Of the landings the scanners kept, it moved
+            // 8 of 557 live 12 to 32 s earlier, 2 of 254 tails 16 s earlier, dropped one tail of 12 s
+            // and placed one break more. Pictures further apart, as an older recording's, tell no
+            // such thing: three landings of 94 in recordings moved 54 to 311 s earlier without the
+            // bound, one of 12 s with it.
+            const FAINT_SPAN_S = 16;
             // A break placed by its pictures shows the logo no longer than this in a row, from the
             // first picture to the last: adverts with a brand in the logo's corner did for up to 28 s
             // in the recordings checked, where a weather forecast between two blocks of adverts, which
@@ -2053,9 +2063,10 @@
             // (as programme() has them, in order, none outside the recording): from the picture after
             // the last of the programme before it, to the picture before the first of the programme
             // after it, walked back over those with FAINT of either logo or more, and over DARK or
-            // fewer with less where one with GONE of it comes before them, or one more where it has
-            // BACK, but not past the first after its second black, as its blacks may run on into the
-            // programme's. Each null where the pictures do not tell, as at the end of a recording.
+            // fewer with less where one with GONE of it comes before them, or two with FAINT of it
+            // (see FAINT_SPAN_S), or one more where it has BACK, but not past the first after its
+            // second black, as its blacks may run on into the programme's. Each null where the
+            // pictures do not tell, as at the end of a recording.
             // With the share of its pictures without the logo, how many it has, and how long after its
             // second black the first of them without the logo comes.
             function placed(s, pictures) {
@@ -2077,18 +2088,21 @@
                 while (is === false) is = programme(pictures, ++k, 1);
                 if (is) {
                     const either = p => (p[2] === null ? p[1] : Math.max(p[1], p[2]));
+                    const faint = i => i > floor && pictures[i][1] !== null && either(pictures[i]) >= FAINT;
                     for (;;) {
-                        if (k - 1 > floor && pictures[k - 1][1] !== null && either(pictures[k - 1]) >= FAINT) {
+                        if (faint(k - 1)) {
                             k--;
                             continue;
                         }
                         // A dark picture or two of the programme, or of its logo flickering, does not
-                        // end the walk when the logo shows again before them, nor three when it shows
-                        // there as through the programme.
+                        // end the walk when the logo shows again before them, or faintly in the two
+                        // before them, nor three when it shows there as through the programme.
                         let over = 0;
                         for (let d = 2; d <= DARK + 2 && over === 0; d++) {
-                            if (k - d > floor && pictures.slice(k - d, k).every(p => p[1] !== null) &&
-                                either(pictures[k - d]) >= (d > DARK + 1 ? BACK : GONE)) over = d;
+                            if (k - d <= floor || pictures.slice(k - d, k).some(p => p[1] === null)) continue;
+                            if (either(pictures[k - d]) >= (d > DARK + 1 ? BACK : GONE) ||
+                                (d <= DARK + 1 && faint(k - d) && faint(k - d - 1) &&
+                                    pictures[k][0] - pictures[k - d - 1][0] <= FAINT_SPAN_S)) over = d;
                         }
                         if (over === 0) break;
                         k -= over;

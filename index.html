@@ -2339,13 +2339,14 @@
             // The cues of a caption segment, a TTML document in its container, as [time, text]: each
             // paragraph with something to read, at its begin (hours, minutes and seconds, of so many
             // digits at most) counted from origin (s), its text without its tags, in the order they
-            // come; null when it does not hold such a document to its end (its closing, or the
-            // opening of one with nothing in it, closed at once), as an error page served for one,
-            // or with a CDATA section, a paragraph left open, or one to read whose begin is not told
-            // so: what is not understood is not read. Read in one pass. As the etincelle apps'
-            // PlacedBreaks.cues.
+            // come; null when it does not end with such a document's end (its closing, or the
+            // opening of one with nothing in it, closed at once), as an error page served for one
+            // or a segment cut short, or with a CDATA section, a paragraph left open, or one to read
+            // whose begin is not told so: what is not understood is not read. Read in one pass. On
+            // the five channels read in December 2026, each segment held one document and ended
+            // with it. As the etincelle apps' PlacedBreaks.cues.
             function cues(body, origin) {
-                if (!/<\/(?:[A-Za-z][A-Za-z0-9_.-]*:)?tt[ \t\r\n]*>|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?tt(?:[ \t\r\n][^<>]*)?\/>/.test(body)) return null;
+                if (!/(?:<\/(?:[A-Za-z][A-Za-z0-9_.-]*:)?tt[ \t\r\n]*>|<(?:[A-Za-z][A-Za-z0-9_.-]*:)?tt(?:[ \t\r\n][^<>]*)?\/>)[ \t\r\n]*$/.test(body)) return null;
                 if (body.indexOf('<![CDATA[') !== -1) return null;
                 const out = [];
                 const open = /<(?:[A-Za-z][A-Za-z0-9_.-]*:)?p((?:[ \t\r\n][^<>]*)?)>/g;

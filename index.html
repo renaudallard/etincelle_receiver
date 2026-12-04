@@ -2880,8 +2880,10 @@
                 if (!media) return [];
                 const scale = Number(template.getAttribute('timescale') || 1);
                 const offset = Number(template.getAttribute('presentationTimeOffset') || 0);
-                // $Time$ or $Number$, which may ask for a width, as $Number%05d$.
-                const put = (template_, name, value) => template_.replace(new RegExp('\\$' + name + '(?:%0(\\d+)d)?\\$', 'g'),
+                // $Time$ or $Number$, which may ask for a width, as $Number%05d$, of two digits at the
+                // most: a template asking for more has no segments to give.
+                if (/\$(?:Time|Number)%0\d{3,}d\$/.test(media)) return [];
+                const put = (template_, name, value) => template_.replace(new RegExp('\\$' + name + '(?:%0(\\d{1,2})d)?\\$', 'g'),
                     (whole, width) => (width ? String(value).padStart(Number(width), '0') : String(value)));
                 const address = (time, number) => new URL(
                     put(put(media.split('$RepresentationID$').join(representation.getAttribute('id')), 'Time', time), 'Number', number), base).href;

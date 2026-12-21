@@ -1981,7 +1981,8 @@
                         // Each frame has a length, a size, flags and an offset, each when the flags say so.
                         const each = ((flags & 0x100 ? 1 : 0) + (flags & 0x200 ? 1 : 0) + (flags & 0x400 ? 1 : 0) + (flags & 0x800 ? 1 : 0)) * 4;
                         let p = a + 8 + (flags & 0x01 ? 4 : 0) + (flags & 0x04 ? 4 : 0);
-                        if (count > MOST_FRAMES || p + count * each > box.to) return null;
+                        // No more in all than a segment can hold, however many runs say so.
+                        if (count > MOST_FRAMES - out.length || p + count * each > box.to) return null;
                         if (!(flags & 0x200) && fallback < 0) return null;
                         for (let i = 0; i < count; i++) {
                             out.push(flags & 0x200 ? v.getUint32(p + (flags & 0x100 ? 4 : 0)) : fallback);

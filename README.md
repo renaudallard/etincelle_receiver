@@ -131,7 +131,12 @@ the native Molotov streamer is unavailable.
   shows just before them, or scores 0.4 or more in the two before them, all
   within 16 s, or three where the picture before them shows it
   as clearly as the programme does, dark ones or ones of an opening where
-  the logo flickers; one whose pictures have the programme back by its start
+  the logo flickers, then back over a still shot that touches that return
+  (four to fifteen pictures in a row, 5 s apart at the most, without the logo
+  but where its corner reads the same, within 0.02 from one to the next and
+  0.1 or more for the first, three other pictures at the most between the last
+  and the return, all read), as a presenter's introduction in a studio where
+  the logo is drawn otherwise; one whose pictures have the programme back by its start
   does not count, within a guess or not. Nothing is skipped
   unasked, and nothing is offered at
   the live point; the blacks are read up to a second before it, but never in

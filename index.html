@@ -1826,6 +1826,16 @@
             // such thing: three landings of 94 in recordings moved 54 to 311 s earlier without the
             // bound, one of 12 s with it.
             const FAINT_SPAN_S = 16;
+            // A still shot before the logo's return (see still): from STILL to STILL_MOST pictures in
+            // a row, no further apart than STILL_STEP_S, STILL_NEAR other pictures at the most between
+            // the last and the first with the logo back, each within STILL_SAME of the one before, the
+            // first with STILL_LEAST of the logo or more. As the etincelle apps' PlacedBreaks.STILL.
+            const STILL = 4;
+            const STILL_MOST = 15;
+            const STILL_STEP_S = 5;
+            const STILL_NEAR = 3;
+            const STILL_SAME = 0.02;
+            const STILL_LEAST = 0.1;
             // A break placed by its pictures shows the logo no longer than this in a row, from the
             // first picture to the last: adverts with a brand in the logo's corner did for up to 28 s
             // in the recordings checked, where a weather forecast between two blocks of adverts, which
@@ -2067,9 +2077,10 @@
             // the last of the programme before it, to the picture before the first of the programme
             // after it, walked back over those with FAINT of either logo or more, and over DARK or
             // fewer with less where one with GONE of it comes before them, or two with FAINT of it
-            // (see FAINT_SPAN_S), or one more where it has BACK, but not past the first after its
-            // second black, as its blacks may run on into the programme's. Each null where the
-            // pictures do not tell, as at the end of a recording.
+            // (see FAINT_SPAN_S), or one more where it has BACK, then over a still shot that touches it
+            // (see still), but not past the first after its second black, as its blacks may run on
+            // into the programme's. Each null where the pictures do not tell, as at the end of a
+            // recording.
             // With the share of its pictures without the logo, how many it has, and how long after its
             // second black the first of them without the logo comes.
             function placed(s, pictures) {
@@ -2092,6 +2103,8 @@
                 if (is) {
                     const either = p => (p[2] === null ? p[1] : Math.max(p[1], p[2]));
                     const faint = i => i > floor && pictures[i][1] !== null && either(pictures[i]) >= FAINT;
+                    let stills = 1;
+                    let before = -1;
                     for (;;) {
                         if (faint(k - 1)) {
                             k--;
@@ -2107,12 +2120,50 @@
                                 (d <= DARK + 1 && faint(k - d) && faint(k - d - 1) &&
                                     pictures[k][0] - pictures[k - d - 1][0] <= FAINT_SPAN_S)) over = d;
                         }
-                        if (over === 0) break;
-                        k -= over;
+                        if (over !== 0) {
+                            k -= over;
+                            continue;
+                        }
+                        // Nor does a still shot that touches it, once: the walk goes on from its first
+                        // picture, over what of the programme shows the logo before it.
+                        const first = stills-- > 0 ? still(pictures, k, floor) : k;
+                        if (first === k) break;
+                        before = k;
+                        k = first;
                     }
+                    // Where the walk from the still shot ends against a picture not read, it tells
+                    // nothing more than without that shot: as it stood before it.
+                    if (before >= 0 && pictures[k - 1][1] === null) k = before;
                     if (pictures[k - 1][1] !== null) to = pictures[k - 1][0];
                 }
                 return { from, to, gone: core.filter(p => p[3]).length / Math.max(1, core.length), seen: core.length, away };
+            }
+
+            // Where the programme begins by the pictures before k, its first with the logo back, none
+            // at floor or before: k, or the first of STILL to STILL_MOST pictures in a row,
+            // STILL_STEP_S apart at the most, with STILL_NEAR other pictures at the most between the
+            // last of them and k, that are without the logo but read the same of it, each within
+            // STILL_SAME of the one before, the first STILL_LEAST or more. A corner that reads the
+            // same from picture to picture is a still shot, as a programme opens with when its logo
+            // is drawn otherwise there: on M6 in December 2026 a presenter's 20 s introduction in a
+            // studio, read at 0.24 five times in a row, the logo back 8 s later. Only where every
+            // picture from the one before the run to k was read: one that was not tells nothing, as
+            // without this. Pictures further apart, as a recording's can be, make no still shot. A
+            // marked break's tail (see tail) lands sooner by it too. As the etincelle apps'
+            // PlacedBreaks.still.
+            function still(pictures, k, floor) {
+                const same = i => pictures[i][1] !== null && pictures[i + 1][1] !== null && pictures[i][3] && pictures[i + 1][3] &&
+                    Math.abs(pictures[i][1] - pictures[i + 1][1]) <= STILL_SAME && pictures[i + 1][0] - pictures[i][0] <= STILL_STEP_S;
+                for (let last = k - 1; last >= Math.max(k - 1 - STILL_NEAR, floor + 1); last--) {
+                    if (pictures[last][1] === null) return k;
+                    let first = last;
+                    while (first - 1 > floor && same(first - 1)) first--;
+                    const count = last - first + 1;
+                    // Nor one that goes on to the floor: where it begins is not seen.
+                    if (count > STILL_MOST || (first - 1 === floor && same(floor))) return k;
+                    if (count >= STILL && pictures[first][1] >= STILL_LEAST) return pictures[first - 1][1] !== null ? first : k;
+                }
+                return k;
             }
 
             // The blacks ending at ends, in order, one that several renditions found counted once (see

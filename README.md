@@ -42,7 +42,10 @@ the native Molotov streamer is unavailable.
   as it is spoken, each line growing out of the one before it, and can open
   without the logo (the captions about the same pictures are read from the
   manifest's caption track, and where they could not be, the tail is not
-  offered); what it does not mark, from the logo that
+  offered; nor is it where, up to a minute after the mark, captions begin at a
+  dialogue's pace, 27 lines a minute or more, and the logo scores 0.4 of its
+  usual share or more in two pictures of five, as a film back at the mark
+  under a faint logo); what it does not mark, from the logo that
   sits in a corner through the programme (the channel's, in an upper corner,
   before a show's own lower down, though a picture with the show's, when it
   stands out clearly, is the programme's too; where none stands out, the channel's found earlier or in

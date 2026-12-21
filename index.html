@@ -1908,6 +1908,12 @@
             const TYPED_LEAST = 4;
             const TYPED_WITHIN_S = 3;
             const TYPED_GAP_S = 0.5;
+            // A programme back at a mark's end under a faint logo (see spoken): looked for over this
+            // long after it, or to where the tail would land when sooner, this long at the least, by
+            // this many caption lines a minute. As the etincelle apps' PlacedBreaks.SPOKEN_MS.
+            const SPOKEN_S = 60;
+            const SPOKEN_LEAST_S = 20;
+            const SPOKEN_LINES = 27;
             // The most bytes a segment's header is read to, and the most frames it may list.
             const MOOF_MAX = 65536;
             const MOST_FRAMES = 10000;
@@ -2461,8 +2467,10 @@
             // the caption segments read about there (read, as captions() takes them), the programme is
             // back by the first line typed live after end, when that comes before the pictures have
             // it back; null where they were not read from end to TYPED_WITHIN_S past there, a line
-            // typed then still telling: so with none of them. With null for them, by the pictures
-            // alone, as a test asks. As the etincelle apps' PlacedBreaks.tail.
+            // typed then still telling: so with none of them; null too where they and the pictures
+            // have the programme back at end under a logo read too faintly to tell (see spoken).
+            // With null for them, by the pictures alone, as a test asks. As the etincelle apps'
+            // PlacedBreaks.tail.
             function tail(end, pictures, channel, read) {
                 if (!channel) return null;
                 const to = placed(Object.assign([end, end], { first: end }), pictures).to;
@@ -2473,8 +2481,27 @@
                     if (!(said.until >= to + TYPED_WITHIN_S)) return null;
                     const live = typed(said.each.filter(c => c[0] >= end));
                     if (live !== null && live < to) back = live;
+                    if (spoken(end, back - TAIL_EARLY_S, pictures, said.each)) return null;
                 }
                 return back - TAIL_EARLY_S > end ? back - TAIL_EARLY_S : null;
+            }
+
+            // Whether what follows the mark's end at end, up to where its tail would land (landing) or
+            // SPOKEN_S on, SPOKEN_LEAST_S or more, is the programme back with a logo read too faintly
+            // to tell: caption lines (cues, [time, text]) begin at the pace of a dialogue, SPOKEN_LINES
+            // a minute or more, each counted once, and two pictures in five or more read the logo at
+            // FAINT or more. On TF1 in December 2026 four tails of an afternoon's films went 57 to 76 s
+            // into them so, the film back at the mark's end with its logo at half its share over bright
+            // pictures: 34 to 38 lines in the minute, the logo at FAINT or more in 8 to 14 of 15
+            // pictures. Of the other 312 tails of five channels over five days none had both. As the
+            // etincelle apps' PlacedBreaks.spoken.
+            function spoken(end, landing, pictures, cues) {
+                const until = Math.min(landing, end + SPOKEN_S);
+                if (until - end < SPOKEN_LEAST_S) return false;
+                const lines = new Set(cues.filter(c => c[0] >= end && c[0] < until).map(c => c[0] + ' ' + c[1])).size;
+                const seen = pictures.filter(p => p[1] !== null && p[0] > end && p[0] <= until);
+                const faint = seen.filter(p => p[1] >= FAINT).length;
+                return lines * 60 >= SPOKEN_LINES * (until - end) && seen.length > 0 && faint * 5 >= seen.length * 2;
             }
 
             // Whether the pictures of a break, as placed() gives them, have the logo away from enough of

@@ -1774,6 +1774,10 @@
             // segments follow each other where one starts within EDGE_JOIN_S of the other's end.
             const EDGE_SHARE = 10;
             const EDGE_JOIN_S = 0.05;
+            // A frame of video lasts from FRAME_LEAST_S, 100 a second, to FRAME_MOST_S, 10: a header
+            // that says otherwise is not trusted to say how many frames there are.
+            const FRAME_LEAST_S = 0.01;
+            const FRAME_MOST_S = 0.1;
             const SEP_SAME_S = 0.2;
             const SEP_LEAST = 6;
             const SEP_SPAN_S = 90;
@@ -2058,11 +2062,14 @@
             }
 
             // What a segment ({time, duration, height}) whose frames are sizes tells: where its blacks
-            // end, as ends, and its edges, null when it could not be read (sizes null).
+            // end, as ends, and its edges, null when it could not be read (sizes null); nothing either
+            // where its header gives the frames a length no video has. As the etincelle apps'
+            // Separators.trusted.
             function segmentBlacks(segment, sizes) {
                 const out = { time: segment.time, end: segment.time + segment.duration, height: segment.height, ends: [], edges: null };
                 if (sizes === null) return out;
                 const frame = segment.duration / sizes.length;
+                if (!(frame >= FRAME_LEAST_S && frame <= FRAME_MOST_S)) return out;
                 out.ends = separatorEnds(sizes, segment.time, frame, BLACKS[segment.height]);
                 out.edges = edges(sizes, frame, BLACKS[segment.height]);
                 return out;

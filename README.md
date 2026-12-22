@@ -60,7 +60,10 @@ the native Molotov streamer is unavailable.
   the headers of the video segments gives away, read in three renditions (270,
   540 and 1080 lines), each with its own limits, or, where the browser refuses
   to read part of a segment as a Chromecast's does, from the whole segments of
-  the 270 line one; eight minutes behind the playhead where it comes (a load, a
+  the 270 line one; where the sender also says `edge_joined` (M6, Gulli and
+  Paris Première, live and in a recording), a black that falls across two
+  segments counts too, which neither counts alone as the second opens on a key
+  frame of the black's own; eight minutes behind the playhead where it comes (a load, a
   skip, a seek out of what the player read), then only about the blacks in the segments the player downloads itself,
   which CAF hands over (`played` in the status counts them): about a third of
   the 135 MB an hour that reading them all would take (a break runs from its second

@@ -1767,6 +1767,13 @@
             }, BLACKS);
             const BLACK_MIN = 10;
             const BLACK_MAX = 20;
+            // A segment opens on a key frame, which a black that the edge between two segments cuts has
+            // of its own there: neither segment counts such a black, the first with no key frame after
+            // it and the second too short. That frame is under the key limit over EDGE_SHARE (at 270
+            // lines 163 to 207 bytes of 400 over 20 hours of M6 and Gulli in December 2026). Two
+            // segments follow each other where one starts within EDGE_JOIN_S of the other's end.
+            const EDGE_SHARE = 10;
+            const EDGE_JOIN_S = 0.05;
             const SEP_SAME_S = 0.2;
             const SEP_LEAST = 6;
             const SEP_SPAN_S = 90;
@@ -2010,6 +2017,70 @@
                     if (tiny >= BLACK_MIN && tiny <= BLACK_MAX && bytes <= black.mean * tiny && size > black.key) out.push(start + i * frame);
                     tiny = 0;
                     bytes = 0;
+                }
+                return out;
+            }
+
+            // How a segment whose frames are sizes, each frame s long, ends and opens in a rendition
+            // where a black is `black`, as far as a black its edge cuts goes (see cutEnd): the tiny
+            // frames it ends with, tail, and their tailBytes; and those after its first frame, head, and
+            // their headBytes, where that one is small enough to be a black's own key frame and fewer
+            // tiny frames than a black come before a frame over the key limit, else head is -1.
+            function edges(sizes, frame, black) {
+                let tail = 0;
+                let tailBytes = 0;
+                for (let i = sizes.length - 1; i >= 0 && sizes[i] < black.tiny; i--) {
+                    tail++;
+                    tailBytes += sizes[i];
+                }
+                let head = 0;
+                let headBytes = 0;
+                for (let i = 1; i < sizes.length && sizes[i] < black.tiny; i++) {
+                    head++;
+                    headBytes += sizes[i];
+                }
+                const opens = sizes[0] < black.key / EDGE_SHARE && head < BLACK_MIN && sizes[1 + head] > black.key;
+                return { tail, tailBytes, head: opens ? head : -1, headBytes, frame };
+            }
+
+            // Where a black that the edge between two segments of a rendition cuts ends, before and
+            // after being their edges and start where the second starts: as long and as dark on average
+            // as one counted in a segment (see separatorEnds), its own key frame in its length but not
+            // in its average; null where they make none. Not where it ends right at the edge, the second
+            // opening on the advert's key frame: a dark scene of a programme did that too. As the
+            // etincelle apps' Separators.cut.
+            function cutEnd(before, after, start, black) {
+                if (before.tail < 1 || after.head < 0) return null;
+                const length = before.tail + 1 + after.head;
+                if (length < BLACK_MIN || length > BLACK_MAX) return null;
+                if (before.tailBytes + after.headBytes > black.mean * (length - 1)) return null;
+                return start + (1 + after.head) * after.frame;
+            }
+
+            // What a segment ({time, duration, height}) whose frames are sizes tells: where its blacks
+            // end, as ends, and its edges, null when it could not be read (sizes null).
+            function segmentBlacks(segment, sizes) {
+                const out = { time: segment.time, end: segment.time + segment.duration, height: segment.height, ends: [], edges: null };
+                if (sizes === null) return out;
+                const frame = segment.duration / sizes.length;
+                out.ends = separatorEnds(sizes, segment.time, frame, BLACKS[segment.height]);
+                out.edges = edges(sizes, frame, BLACKS[segment.height]);
+                return out;
+            }
+
+            // Where the blacks of the segments read end, each as segmentBlacks gives it, in any order;
+            // with those the edge between two of a rendition that follow each other cuts, where edgeJoined.
+            function blackEnds(read, edgeJoined) {
+                const out = [];
+                for (const r of read) out.push(...r.ends);
+                if (!edgeJoined) return out;
+                const sorted = read.slice().sort((a, b) => a.height - b.height || a.time - b.time);
+                for (let i = 1; i < sorted.length; i++) {
+                    const a = sorted[i - 1];
+                    const b = sorted[i];
+                    if (a.height !== b.height || Math.abs(b.time - a.end) > EDGE_JOIN_S || a.edges === null || b.edges === null) continue;
+                    const end = cutEnd(a.edges, b.edges, b.time, BLACKS[b.height]);
+                    if (end !== null) out.push(end);
                 }
                 return out;
             }
@@ -2539,7 +2610,7 @@
                 return out;
             }
 
-            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, awaySeparated, liveSeparated, tail, cues, captions, typed, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
+            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, segmentBlacks, blackEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, awaySeparated, liveSeparated, tail, cues, captions, typed, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
         })();
         // </ad-rule>
 
@@ -2729,14 +2800,16 @@
             let shown = false;
             let canvas = null;
             // The blacks between adverts, on a channel that has them as the sender says
-            // (separated_breaks): the live video segments the manifest last listed, the blacks found in
-            // each segment read by its key (its rendition's height and its time) with its time (s since
-            // 1970), those that could not be read with how many times, and the breaks they make, with
-            // where all those they were made from end, for the breaks the pictures add (see
-            // AdRule.awaySeparated) and the advertisers' marks they tell (see AdRule.marks). For the
-            // status: how many reads failed, and why the last one did. Whether segments are read
+            // (separated_breaks): whether those a segment's edge cuts are joined across it there, live
+            // or in a recording (edge_joined), the live video segments the manifest last listed, what
+            // each segment read tells by its key (its rendition's height and its time, see
+            // AdRule.segmentBlacks), those that could not be read with how many times, and the breaks
+            // they make, with where all those they were made from end, for the breaks the pictures add
+            // (see AdRule.awaySeparated) and the advertisers' marks they tell (see AdRule.marks). For
+            // the status: how many reads failed, and why the last one did. Whether segments are read
             // whole.
             let separating = false;
+            let edgeJoined = false;
             let separatorsState = 'none';
             let videoSegments = [];
             let videoSegmentsAt = 0;
@@ -2785,6 +2858,7 @@
                     tailing = thumbnailsUrl === null && nowLive && typeof tails === 'string' && tails.indexOf('https://') === 0;
                     if (tailing) thumbnailsUrl = tails.replace(/\/+$/, '');
                     separating = nowLive && !!(customData && customData.separated_breaks === true);
+                    edgeJoined = !!(customData && customData.edge_joined === true);
                     // Only what the sender says is a recording is searched: a replay has no adverts.
                     const record = !nowLive && !!(customData && customData.recording) && newKey !== null;
                     recordingSheets = record ? sheetsOf(customData.sheets) : null;
@@ -3249,17 +3323,13 @@
                         segments.push({ time: s.time, duration: s.duration, url: s.url, height });
                     }
                 });
-                // What was read of each, by its place there: where its blacks end, or why it could not be read.
+                // What was read of each, by its place there (see AdRule.segmentBlacks), or why it could not be.
                 const read = new Map();
                 // As far beyond each break as a run of blacks reaches, so that one across its edge is read
                 // whole, then further while one is found near an edge (see widened).
                 const reach = AdRule.SEP_WIDE_GAP_S;
                 let places = about.map(b => [Math.max(0, b[0] - reach), Math.min(total, b[1] + reach)]);
-                const ends = () => {
-                    const out = [];
-                    read.forEach(g => { if (typeof g !== 'string') out.push(...g); });
-                    return out;
-                };
+                const ends = () => AdRule.blackEnds(Array.from(read.values()).filter(g => typeof g !== 'string'), edgeJoined);
                 for (;;) {
                     let todo = [];
                     segments.forEach((s, i) => {
@@ -3527,7 +3597,8 @@
                 }
             }
 
-            // Where the blacks in a segment end, or why it cannot be read, as a string.
+            // What a segment tells of its blacks (see AdRule.segmentBlacks), or why it cannot be read,
+            // as a string.
             async function blacksOf(segment) {
                 let bytes = await head(segment.url, whole ? null : HEAD_BYTES);
                 if (typeof bytes === 'string') return bytes;
@@ -3537,7 +3608,7 @@
                 if (typeof bytes === 'string') return bytes;
                 const sizes = AdRule.frameSizes(bytes);
                 if (sizes === null || sizes.length === 0) return 'no frames';
-                return AdRule.separatorEnds(sizes, segment.time, segment.duration / sizes.length, AdRule.BLACKS[segment.height]);
+                return AdRule.segmentBlacks(segment, sizes);
             }
 
             // Whether part of a segment cannot be read here when the whole of one can, once the browser
@@ -3627,11 +3698,7 @@
                 lastLookAt = now;
                 if (came) cameAt = now;
                 livePlaces = planned(livePlaces, covered ? heard : null, at, came, now - cameAt < SETTLE_S);
-                const known = () => {
-                    const out = [];
-                    for (const read of blacks.values()) for (const e of read.ends) out.push(e);
-                    return out;
-                };
+                const known = () => AdRule.blackEnds(Array.from(blacks.values()), edgeJoined);
                 const tried = new Set();
                 for (;;) {
                     const todo = videoSegments.filter(s => (!whole || s.height === WHOLE_HEIGHT) && s.time + s.duration > from && s.time < to &&
@@ -3661,7 +3728,7 @@
                             } else {
                                 blackMisses.delete(s.key);
                             }
-                            blacks.set(s.key, { time: s.time, ends: failed ? [] : got[i] });
+                            blacks.set(s.key, failed ? AdRule.segmentBlacks(s, null) : got[i]);
                         });
                     }
                     const wider = widened(livePlaces, known(), from, to);

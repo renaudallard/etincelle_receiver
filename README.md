@@ -153,7 +153,12 @@ the native Molotov streamer is unavailable.
   own; at its second instead when no advert's length lies between the two, as
   the first can then be a fade; and once a logo that stays on after that black
   is gone. One that would be longer than twenty minutes ends at its last black
-  but one. Nothing is skipped
+  but one. As a trailer, or an advert with a brand in that corner, often holds
+  this beginning back, the skip is offered sooner: from where the channel's
+  logo goes, or later for as long as either logo shows on two pictures in a
+  row within the next 12 s, or is on for longer than 32 s, up to that first
+  black, but not where that is more than six minutes before it, as a programme
+  can show neither logo. Nothing is skipped
   unasked, and nothing is offered at
   the live point; the blacks are read up to a second before it, but never in
   the stream's newest 8 seconds. The status carries what the search is at as `customData.ad_skip`, with

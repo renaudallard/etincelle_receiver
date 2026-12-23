@@ -1860,6 +1860,18 @@
             const STOPS_MOST_S = 90;
             const STOPS_BEFORE = 6;
             const STOPS_SHOWN = 4;
+            // The skip of a recording's break is offered from where the programme stops: where no
+            // OFFERED_PAIR pictures in a row with a logo follow within OFFERED_GAP_S (see offers), one
+            // without a logo being enough where they are 12 s apart or more. Of 303 breaks on M6 and
+            // Paris Première in December 2026, their ends read by eye, that is over 16 s before the
+            // programme ended in 5, by 72 s at the most, and over 30 s after it in 11; 8 s gives 7 and
+            // 8, 20 s 3 and 20. Where that is longer than OFFERED_MOST_S before its first black, a
+            // programme that shows neither logo may lie between: in 3 of 338 breaks there 893 s or
+            // more did, most of it such a programme, and in the others 333 s at the most, adverts
+            // going on for up to 290 s before that black.
+            const OFFERED_PAIR = 2;
+            const OFFERED_GAP_S = 12;
+            const OFFERED_MOST_S = 360;
             // A run of pictures with the logo inside a break by the blacks is advertisers' marks in the
             // logo's corner, not a piece of the programme, where the blacks about it are those of
             // adverts, and after it the pictures have the logo away in a row up to MARKS_AFTER_S or
@@ -2368,6 +2380,26 @@
                 return past(Math.max(p.from, slot(s[0] - s.first) ? s.first : s[0]));
             }
 
+            // Where the skip of a recording's break s is offered from, which begins at from (see stops;
+            // p as placed() gives them): sooner where it can be, as that is often its first black, well
+            // into the adverts, where one of them or a trailer reads as a logo, and nothing is skipped
+            // before it is asked for. The programme goes on past where the channel's logo goes for as
+            // long as OFFERED_PAIR pictures in a row with FAINT of either logo or more follow within
+            // OFFERED_GAP_S, up to that black: what reads as a logo further on is an advert's, unless
+            // it is on for longer than INNER_S. Where that leaves more than OFFERED_MOST_S before
+            // that black, from where the break begins.
+            function offers(s, p, from, pictures, step) {
+                if (p.from === null) return from;
+                let at = p.from;
+                // The picture before p.from is the programme's, with a logo.
+                let run = 1;
+                for (const q of pictures.filter(r => r[0] >= p.from && r[0] <= s.first)) {
+                    run = either(q) >= FAINT ? run + 1 : 0;
+                    if (run >= OFFERED_PAIR && (q[0] - at <= OFFERED_GAP_S || (run - 1) * step > INNER_S)) at = q[0] + step;
+                }
+                return s.first - at > OFFERED_MOST_S ? from : Math.min(from, at);
+            }
+
             // The breaks of separated (see separatedBreaks) in a recording that count. Where place, by
             // its pictures, step s apart, the logo learnt strong or not: where they have it away from
             // BREAK_GONE of those in it, within AWAY_WITHIN_S of its second black, and the programme
@@ -2378,9 +2410,10 @@
             // where the programme stops when the logo is strong (see stops), else from its second
             // black, to where it comes back, WEAK_EARLY pictures sooner when the logo is not strong, or
             // to the end of its blacks where that is longer than a break can be, the logo learnt not
-            // being the one back on (see LOGO_MAX_S). Otherwise where it lies within one of guesses by
-            // the captions and pictures: its blacks may run on into those of the programme, and only
-            // its pictures can tell where it ends. Not where they have the programme back by its start.
+            // being the one back on (see LOGO_MAX_S). With where its skip is offered from as offered
+            // (see offers). Otherwise where it lies within one of guesses by the captions and pictures:
+            // its blacks may run on into those of the programme, and only its pictures can tell where
+            // it ends. Not where they have the programme back by its start.
             function recordingSeparated(separated, guesses, pictures, step, strong, place) {
                 const out = [];
                 for (const s of separated) {
@@ -2392,7 +2425,10 @@
                         // Showing the logo too long: a piece of the programme the blacks joined to the
                         // adverts on both sides, which no guess around it makes a break. Nor does one
                         // that begins past its blacks and is too long to go on after them.
-                        if (end > from && shown(pictures, from, to, []) <= INNER_S) out.push(Object.assign([s[0], s[1]], { first: s.first, from, to: end }));
+                        if (end > from && shown(pictures, from, to, []) <= INNER_S) {
+                            const offered = strong ? offers(s, p, from, pictures, step) : from;
+                            out.push(Object.assign([s[0], s[1]], { first: s.first, from, to: end, offered }));
+                        }
                     } else if (p !== null && agree(p) && to !== null) {
                         // The programme back by its start: a skip by its blacks would only go over some
                         // of it.
@@ -4072,12 +4108,12 @@
                         const early = b => [b[0], b[1] - GUESS_EARLY_S];
                         if (!live) {
                             // The blacks between the adverts first, whose ends are in them, or from where
-                            // the programme stops to where it comes back where the pictures place them;
-                            // then the pictures and captions, to some seconds before where they end, or
-                            // to the end of those blacks when they run into them, but not past where a
-                            // break so placed ends.
+                            // their skip is offered to where the programme comes back where the pictures
+                            // place them; then the pictures and captions, to some seconds before where
+                            // they end, or to the end of those blacks when they run into them, but not
+                            // past where a break so placed ends.
                             const here = b => now >= b[0] && now < b[1] - LAST_MOMENT_S;
-                            const spans = recordedSeparated.map(s => (s.to === undefined ? s : Object.assign([s.from, s.to], { first: s.first, placed: true })));
+                            const spans = recordedSeparated.map(s => (s.to === undefined ? s : Object.assign([s.offered, s.to], { first: s.first, placed: true })));
                             const capped = g => [g[0], spans.filter(s => s.placed && s[0] < g[1] && s[1] > g[0]).reduce((to, s) => Math.min(to, s[1]), g[1])];
                             const s = spans.filter(here)[0];
                             // A guess runs into blacks only once placed: their own end may lie in the programme.

@@ -152,7 +152,8 @@ the native Molotov streamer is unavailable.
   for longer than 32 s since both went, as over a film after a show with its
   own; at its second instead when no advert's length lies between the two, as
   the first can then be a fade; and once a logo that stays on after that black
-  is gone. Nothing is skipped
+  is gone. One that would be longer than twenty minutes ends at its last black
+  but one. Nothing is skipped
   unasked, and nothing is offered at
   the live point; the blacks are read up to a second before it, but never in
   the stream's newest 8 seconds. The status carries what the search is at as `customData.ad_skip`, with

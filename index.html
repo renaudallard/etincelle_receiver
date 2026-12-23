@@ -2372,14 +2372,15 @@
             // its pictures, step s apart, the logo learnt strong or not: where they have it away from
             // BREAK_GONE of those in it, within AWAY_WITHIN_S of its second black, and the programme
             // comes back after it, placed by them as from and to (see placed), as long as they show
-            // the logo no longer than INNER_S in a row there (no run is taken for advertisers' marks
-            // in a recording: none was checked there, and what is placed begins where the programme
-            // stops, whose own end before its adverts could pass for them): from where the programme
-            // stops when the logo is strong (see stops), else from its second black, to where it
-            // comes back, WEAK_EARLY pictures sooner when the logo is not strong. Otherwise where it
-            // lies within one of guesses by the captions and pictures: its blacks may run on into
-            // those of the programme, and only its pictures can tell where it ends. Not where they
-            // have the programme back by its start.
+            // the logo no longer than INNER_S in a row before it does (no run is taken for
+            // advertisers' marks in a recording: none was checked there, and what is placed begins
+            // where the programme stops, whose own end before its adverts could pass for them): from
+            // where the programme stops when the logo is strong (see stops), else from its second
+            // black, to where it comes back, WEAK_EARLY pictures sooner when the logo is not strong, or
+            // to the end of its blacks where that is longer than a break can be, the logo learnt not
+            // being the one back on (see LOGO_MAX_S). Otherwise where it lies within one of guesses by
+            // the captions and pictures: its blacks may run on into those of the programme, and only
+            // its pictures can tell where it ends. Not where they have the programme back by its start.
             function recordingSeparated(separated, guesses, pictures, step, strong, place) {
                 const out = [];
                 for (const s of separated) {
@@ -2387,9 +2388,11 @@
                     const from = p === null ? null : strong ? stops(s, p, pictures, step) : s[0];
                     const to = p === null ? null : back(p, step, strong);
                     if (p !== null && agree(p) && to !== null && to > from) {
+                        const end = to - from > LOGO_MAX_S ? Math.min(to, s[1]) : to;
                         // Showing the logo too long: a piece of the programme the blacks joined to the
-                        // adverts on both sides, which no guess around it makes a break.
-                        if (shown(pictures, from, to, []) <= INNER_S) out.push(Object.assign([s[0], s[1]], { first: s.first, from, to }));
+                        // adverts on both sides, which no guess around it makes a break. Nor does one
+                        // that begins past its blacks and is too long to go on after them.
+                        if (end > from && shown(pictures, from, to, []) <= INNER_S) out.push(Object.assign([s[0], s[1]], { first: s.first, from, to: end }));
                     } else if (p !== null && agree(p) && to !== null) {
                         // The programme back by its start: a skip by its blacks would only go over some
                         // of it.

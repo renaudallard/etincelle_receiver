@@ -1853,6 +1853,13 @@
             // the blacks can join into one break, shows it for a minute or more. As the etincelle
             // apps' BreakGuess.INNER, nine pictures 4 s apart.
             const INNER_S = 32;
+            // A recording's break begins before its first black only where a logo was on in STOPS_SHOWN
+            // of STOPS_BEFORE pictures in a row this long before it or less (see stops). Less than
+            // SEP_WIDE_GAP_S, for a second break by the blacks in one stretch without a logo to begin at
+            // its own first black. As the etincelle apps' PlacedBreaks.STOPS_MOST_MS.
+            const STOPS_MOST_S = 90;
+            const STOPS_BEFORE = 6;
+            const STOPS_SHOWN = 4;
             // A run of pictures with the logo inside a break by the blacks is advertisers' marks in the
             // logo's corner, not a piece of the programme, where the blacks about it are those of
             // adverts, and after it the pictures have the logo away in a row up to MARKS_AFTER_S or
@@ -2157,6 +2164,10 @@
                 return both(pictures[k]) >= GONE && run.map(both).sort((x, y) => x - y)[RUN >> 1] >= BACK;
             }
 
+            // How much the picture p has of the channel's logo or of a show's beside it, the more of the
+            // two; null when it was not read.
+            const either = p => (p[2] === null ? p[1] : Math.max(p[1], p[2]));
+
             // The break s by the blacks between its adverts placed by the pictures of its recording
             // (as programme() has them, in order, none outside the recording): from the picture after
             // the last of the programme before it, to the picture before the first of the programme
@@ -2186,7 +2197,6 @@
                 let is = k > 0 ? programme(pictures, k, 1) : null;
                 while (is === false) is = programme(pictures, ++k, 1);
                 if (is) {
-                    const either = p => (p[2] === null ? p[1] : Math.max(p[1], p[2]));
                     const faint = i => i > floor && pictures[i][1] !== null && either(pictures[i]) >= FAINT;
                     let stills = 1;
                     let before = -1;
@@ -2325,6 +2335,39 @@
                 return most;
             }
 
+            // Where a recording's break s begins by its pictures (p as placed() gives them), the logo
+            // strong: where the programme stops, but no sooner than the first of those without either
+            // logo, one after the other, up to its first black. The channel's can go while the
+            // programme goes on: on M6 in December 2026 the banner beside it, learnt with it, went
+            // some 50 s before the adverts, and half the breaks began in the programme. At its first
+            // black instead where the last of those pictures or the first after that black has a logo,
+            // or where they may be the programme's: neither logo on just before it (see STOPS_MOST_S),
+            // as M6 shows whole programmes with neither read, where nothing would end the walk back, or
+            // the channel's alone on for longer than INNER_S since the programme stopped by both, as
+            // over a film that follows a show with its own. An advert's slot must then follow that
+            // black (see slot), as it can be a fade of the programme's, with its end credits after it:
+            // else at the second, as where the pictures do not tell at all. Wherever that is, not
+            // before the end of those read right after it that still have a logo: the black it would
+            // begin at is then the programme's. As the etincelle apps' PlacedBreaks.stops.
+            function stops(s, p, pictures, step) {
+                const past = at => {
+                    const after = pictures.filter(q => q[0] >= at && q[1] !== null);
+                    let lit = 0;
+                    while (lit < after.length && either(after[lit]) >= FAINT) lit++;
+                    return lit > 0 ? after[lit - 1][0] + step : at;
+                };
+                if (p.from === null) return past(s[0]);
+                const before = pictures.filter(q => q[0] <= s.first);
+                const on = before.some((q, k) => k >= STOPS_BEFORE - 1 && s.first - q[0] <= STOPS_MOST_S &&
+                    before.slice(k + 1 - STOPS_BEFORE, k + 1).filter(r => either(r) >= GONE).length >= STOPS_SHOWN);
+                const after = pictures[before.length];
+                const again = after !== undefined && either(after) >= FAINT;
+                let left = before.length;
+                while (on && !again && left > 0 && before[left - 1][1] !== null && either(before[left - 1]) < FAINT) left--;
+                if (left < before.length && shown(before, p.from, before[left][0], []) <= INNER_S) return past(Math.max(p.from, before[left][0]));
+                return past(Math.max(p.from, slot(s[0] - s.first) ? s.first : s[0]));
+            }
+
             // The breaks of separated (see separatedBreaks) in a recording that count. Where place, by
             // its pictures, step s apart, the logo learnt strong or not: where they have it away from
             // BREAK_GONE of those in it, within AWAY_WITHIN_S of its second black, and the programme
@@ -2332,16 +2375,16 @@
             // the logo no longer than INNER_S in a row there (no run is taken for advertisers' marks
             // in a recording: none was checked there, and what is placed begins where the programme
             // stops, whose own end before its adverts could pass for them): from where the programme
-            // stops when the logo is strong, else from its second black, to where it comes back,
-            // WEAK_EARLY pictures sooner when the logo is not strong. Otherwise where it lies within
-            // one of guesses by the captions and pictures: its blacks may run on into those of the
-            // programme, and only its pictures can tell where it ends. Not where they have the
-            // programme back by its start.
+            // stops when the logo is strong (see stops), else from its second black, to where it
+            // comes back, WEAK_EARLY pictures sooner when the logo is not strong. Otherwise where it
+            // lies within one of guesses by the captions and pictures: its blacks may run on into
+            // those of the programme, and only its pictures can tell where it ends. Not where they
+            // have the programme back by its start.
             function recordingSeparated(separated, guesses, pictures, step, strong, place) {
                 const out = [];
                 for (const s of separated) {
                     const p = place && pictures !== null ? placed(s, pictures) : null;
-                    const from = p === null ? null : strong && p.from !== null ? p.from : s[0];
+                    const from = p === null ? null : strong ? stops(s, p, pictures, step) : s[0];
                     const to = p === null ? null : back(p, step, strong);
                     if (p !== null && agree(p) && to !== null && to > from) {
                         // Showing the logo too long: a piece of the programme the blacks joined to the

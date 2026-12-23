@@ -144,7 +144,15 @@ the native Molotov streamer is unavailable.
   0.1 or more for the first, three other pictures at the most between the last
   and the return, all read), as a presenter's introduction in a studio where
   the logo is drawn otherwise; one whose pictures have the programme back by its start
-  does not count, within a guess or not. Nothing is skipped
+  does not count, within a guess or not. By a clear logo it begins no sooner
+  than the first of the pictures with neither the channel's logo nor the show's
+  up to its first black, as M6 takes the banner beside its logo off some 50 s
+  before its adverts; at that black where neither was on in the 90 s before it,
+  as M6 shows whole programmes without them, or where the channel's alone was on
+  for longer than 32 s since both went, as over a film after a show with its
+  own; at its second instead when no advert's length lies between the two, as
+  the first can then be a fade; and once a logo that stays on after that black
+  is gone. Nothing is skipped
   unasked, and nothing is offered at
   the live point; the blacks are read up to a second before it, but never in
   the stream's newest 8 seconds. The status carries what the search is at as `customData.ad_skip`, with

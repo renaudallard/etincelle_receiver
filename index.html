@@ -1583,7 +1583,7 @@
                 // Of each picture given, its share of the logo against the usual picture's, of the
                 // show's own beside it (null without one), and whether it is without the logo, as
                 // [channel, show, gone]; null for one not given. With whether the logo is the
-                // channel's, and whether it is that and STRONG_LOGO strong at least. Null as for logo().
+                // channel's, and whether it is strong (see strongLogo). Null as for logo().
                 function pictures() {
                     const learnt = learn();
                     if (learnt === null) return null;
@@ -2423,12 +2423,13 @@
             // black, to where it comes back, WEAK_EARLY pictures sooner when the logo is not strong, or
             // to the end of its blacks where that is longer than a break can be, the logo learnt not
             // being the one back on (see LOGO_MAX_S). With where its skip is offered from as offered
-            // (see offers), no longer before its first black than OFFERED_MOST_S by the channel's logo
-            // (channel), OFFERED_SHOW_S by a show's own, and not from before the end of another break,
-            // over the programme between the two, as on M6, where 8 breaks in 11 days of December 2026
-            // began that soon after the one before. Otherwise where it lies within one of guesses by
-            // the captions and pictures: its blacks may run on into those of the programme, and only
-            // its pictures can tell where it ends. Not where they have the programme back by its start.
+            // (see offers), at most OFFERED_MOST_S before its first black by the channel's logo
+            // (channel), OFFERED_SHOW_S by a show's own, and not over a piece of the programme: from
+            // before the end of another break, as on M6, whose weather comes between two, or with BACK
+            // of a logo on for longer than INNER_S before this one begins. Otherwise where it lies
+            // within one of guesses by the captions and pictures: its blacks may run on into those of
+            // the programme, and only its pictures can tell where it ends. Not where they have the
+            // programme back by its start.
             function recordingSeparated(separated, guesses, pictures, step, strong, place, channel) {
                 const out = [];
                 for (const s of separated) {
@@ -2442,8 +2443,13 @@
                         // that begins past its blacks and is too long to go on after them.
                         if (end > from && shown(pictures, from, to, []) <= INNER_S) {
                             const sooner = offers(s, p, from, pictures, step, channel ? OFFERED_MOST_S : OFFERED_SHOW_S);
-                            const offered = separated.some(o => o[1] >= sooner && o[1] <= s.first) ? from : sooner;
-                            out.push(Object.assign([s[0], s[1]], { first: s.first, from, to: end, offered }));
+                            // Whether the programme is on between there and where the break begins: another
+                            // break ends there, by its blacks (its last but one, an advert or two before
+                            // its end) or by a guess, or a logo shows clearly for too long.
+                            const over = separated.some(o => o[1] >= sooner - SEP_GAP_S && o[1] <= from) ||
+                                guesses.some(b => b[1] >= sooner && b[1] <= from) ||
+                                shown(pictures.map(q => [q[0], q[1], q[2], either(q) < BACK]), sooner, from, []) > INNER_S;
+                            out.push(Object.assign([s[0], s[1]], { first: s.first, from, to: end, offered: over ? from : sooner }));
                         }
                     } else if (p !== null && agree(p) && to !== null) {
                         // The programme back by its start: a skip by its blacks would only go over some

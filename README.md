@@ -128,7 +128,7 @@ the native Molotov streamer is unavailable.
   strip is read, the blacks are read too where the logo is away two pictures
   in a row or more, and a break they give counts where the logo is away from a
   quarter of its pictures, the first within 24 s of its second black, and
-  shows no longer than 32 s in a row in it: it then
+  shows no longer than 32 s in a row within the break, which then
   runs from where the programme stops (the card before the adverts, when the
   channel's logo stands out clearly, else its second black) to where it comes
   back (the card after them, two pictures sooner when the logo is faint), even
@@ -160,8 +160,9 @@ the native Molotov streamer is unavailable.
   12 s, or is on for longer than 32 s, up to the first black, but not where
   that is more than six minutes before it, as a programme can show neither
   logo, or more than 90 s by a show's own, which can go well before the
-  adverts, nor from before the end of another break. Nothing is skipped
-  unasked, and nothing is offered at
+  adverts, nor from before the end of another break, by its blacks or by a
+  guess, nor where a logo then shows clearly for longer than 32 s before the
+  break begins. Nothing is skipped unasked, and nothing is offered at
   the live point; the blacks are read up to a second before it, but never in
   the stream's newest 8 seconds. The status carries what the search is at as `customData.ad_skip`, with
   no address in it.

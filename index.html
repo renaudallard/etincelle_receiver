@@ -1583,14 +1583,16 @@
                 // Of each picture given, its share of the logo against the usual picture's, of the
                 // show's own beside it (null without one), and whether it is without the logo, as
                 // [channel, show, gone]; null for one not given. With whether the logo is the
-                // channel's and STRONG_LOGO strong at least. Null as for logo().
+                // channel's, and whether it is that and STRONG_LOGO strong at least. Null as for logo().
                 function pictures() {
                     const learnt = learn();
                     if (learnt === null) return null;
                     const flags = gone(learnt.score, learnt.usual, given);
                     const show = learnt.lower;
+                    const own = logoOf(learnt);
                     return {
-                        strong: strongLogo(logoOf(learnt)),
+                        channel: own.channel,
+                        strong: strongLogo(own),
                         each: given.map((g, i) => (g ? [learnt.score[i] / learnt.usual, show ? show.score[i] / show.usual : null, flags[i]] : null)),
                     };
                 }
@@ -1790,7 +1792,8 @@
             // and comes back in the pictures: a picture is the programme with GONE of the logos the
             // usual picture has (the mean of the channel's and of the show's own beside it), and the
             // middle one of the RUN from it BACK, as one alone may be an advertiser's logo. Where it
-            // stops is told so only from a channel's logo learnt STRONG_LOGO strong at least, and
+            // stops is told so only from a channel's logo learnt STRONG_LOGO strong at least, any other
+            // telling no more than where the skip of the break is offered from (see offers), and
             // where it comes back WEAK_EARLY pictures sooner from a weaker one, which flickers: on M6,
             // 6 of 25 skips landed up to 8 s into the programme without. Every edge so placed was
             // checked on the pictures: on the cards before and after the adverts, or a picture late
@@ -1868,10 +1871,18 @@
             // 8, 20 s 3 and 20. Where that is longer than OFFERED_MOST_S before its first black, a
             // programme that shows neither logo may lie between: in 3 of 338 breaks there 893 s or
             // more did, most of it such a programme, and in the others 333 s at the most, adverts
-            // going on for up to 290 s before that black.
+            // going on for up to 290 s before that black. All those breaks had a strong logo. Of 103
+            // others on M6 with a faint one of the channel's, 1 is offered over 16 s before the
+            // programme ended, by 20 s. A show's own logo can go well before its programme stops, so
+            // the limit is OFFERED_SHOW_S with one: of 141 such breaks on M6, none is then offered over
+            // 16 s too soon, where a limit of 120 s gives 3, by 52 to 64 s, and OFFERED_MOST_S gives 4,
+            // one by 200 s. Each break counts once, by the middle of the recordings that hold it, with
+            // pictures 4 s apart. With pictures 12 to 28 s apart, as in older recordings, 2 to 3 % are
+            // over 16 s too soon by the channel's logo and 1 % or fewer by a show's own.
             const OFFERED_PAIR = 2;
             const OFFERED_GAP_S = 12;
             const OFFERED_MOST_S = 360;
+            const OFFERED_SHOW_S = 90;
             // A run of pictures with the logo inside a break by the blacks is advertisers' marks in the
             // logo's corner, not a piece of the programme, where the blacks about it are those of
             // adverts, and after it the pictures have the logo away in a row up to MARKS_AFTER_S or
@@ -2380,15 +2391,16 @@
                 return past(Math.max(p.from, slot(s[0] - s.first) ? s.first : s[0]));
             }
 
-            // Where the skip of a recording's break s is offered from, which begins at from (see stops;
-            // p as placed() gives them): sooner where it can be, as that is often its first black, well
-            // into the adverts, where one of them or a trailer reads as a logo, and nothing is skipped
-            // before it is asked for. The programme goes on past where the channel's logo goes for as
-            // long as OFFERED_PAIR pictures in a row with FAINT of either logo or more follow within
-            // OFFERED_GAP_S, up to that black: what reads as a logo further on is an advert's, unless
-            // it is on for longer than INNER_S. Where that leaves more than OFFERED_MOST_S before
-            // that black, from where the break begins.
-            function offers(s, p, from, pictures, step) {
+            // Where the skip of a recording's break s is offered from, which begins at from (see
+            // recordingSeparated; p as placed() gives them): sooner where it can be, as that is often
+            // its first black, well into the adverts, where one of them or a trailer reads as a logo,
+            // or its second, where the logo is not strong, and nothing is skipped before it is asked
+            // for. The programme goes on past where the logo learnt goes for as long as OFFERED_PAIR
+            // pictures in a row with FAINT of either logo or more follow within OFFERED_GAP_S, up to
+            // that first black: what reads as a logo further on is an advert's, unless it is on for
+            // longer than INNER_S. Where that leaves more than most (s) before that black, from where
+            // the break begins.
+            function offers(s, p, from, pictures, step, most) {
                 if (p.from === null) return from;
                 let at = p.from;
                 // The picture before p.from is the programme's, with a logo.
@@ -2397,7 +2409,7 @@
                     run = either(q) >= FAINT ? run + 1 : 0;
                     if (run >= OFFERED_PAIR && (q[0] - at <= OFFERED_GAP_S || (run - 1) * step > INNER_S)) at = q[0] + step;
                 }
-                return s.first - at > OFFERED_MOST_S ? from : Math.min(from, at);
+                return s.first - at > most ? from : Math.min(from, at);
             }
 
             // The breaks of separated (see separatedBreaks) in a recording that count. Where place, by
@@ -2411,10 +2423,13 @@
             // black, to where it comes back, WEAK_EARLY pictures sooner when the logo is not strong, or
             // to the end of its blacks where that is longer than a break can be, the logo learnt not
             // being the one back on (see LOGO_MAX_S). With where its skip is offered from as offered
-            // (see offers). Otherwise where it lies within one of guesses by the captions and pictures:
-            // its blacks may run on into those of the programme, and only its pictures can tell where
-            // it ends. Not where they have the programme back by its start.
-            function recordingSeparated(separated, guesses, pictures, step, strong, place) {
+            // (see offers), no longer before its first black than OFFERED_MOST_S by the channel's logo
+            // (channel), OFFERED_SHOW_S by a show's own, and not from before the end of another break,
+            // over the programme between the two, as on M6, where 8 breaks in 11 days of December 2026
+            // began that soon after the one before. Otherwise where it lies within one of guesses by
+            // the captions and pictures: its blacks may run on into those of the programme, and only
+            // its pictures can tell where it ends. Not where they have the programme back by its start.
+            function recordingSeparated(separated, guesses, pictures, step, strong, place, channel) {
                 const out = [];
                 for (const s of separated) {
                     const p = place && pictures !== null ? placed(s, pictures) : null;
@@ -2426,7 +2441,8 @@
                         // adverts on both sides, which no guess around it makes a break. Nor does one
                         // that begins past its blacks and is too long to go on after them.
                         if (end > from && shown(pictures, from, to, []) <= INNER_S) {
-                            const offered = strong ? offers(s, p, from, pictures, step) : from;
+                            const sooner = offers(s, p, from, pictures, step, channel ? OFFERED_MOST_S : OFFERED_SHOW_S);
+                            const offered = separated.some(o => o[1] >= sooner && o[1] <= s.first) ? from : sooner;
                             out.push(Object.assign([s[0], s[1]], { first: s.first, from, to: end, offered }));
                         }
                     } else if (p !== null && agree(p) && to !== null) {
@@ -3253,10 +3269,10 @@
             // What the pictures of a recording total s long give away, from its strips of across by
             // down thumbnails, each {time, duration, url}, of which only those listed(index) are its
             // own: the breaks its logo gives away, and each picture within the recording as
-            // AdRule.placed has them, with how far apart they are and whether the logo is strong.
-            // Null when it has none, or no logo stands out. Throws when a strip wanted could not be
-            // read. Every other strip is read first, then those next to one with the logo gone, a break
-            // being longer than one; all of them where whole.
+            // AdRule.placed has them, with how far apart they are, whether the logo is strong and
+            // whether it is the channel's. Null when it has none, or no logo stands out. Throws when a
+            // strip wanted could not be read. Every other strip is read first, then those next to one
+            // with the logo gone, a break being longer than one; all of them where whole.
             async function picturesOf(strips, across, down, total, mine, listed, whole) {
                 // A strip is a single row of pictures on this service; another layout is left alone.
                 if (strips.length === 0 || strips.length > MAX_STRIPS || down !== 1 || !(across > 0)) return null;
@@ -3299,7 +3315,7 @@
                 // was made for pictures STEP_S apart, and is kept so where they are further apart.
                 const late = Math.max(0, step - STEP_S);
                 const breaks = (track.breaks(strips[0].time, step) || []).map(b => [b[0], b[1] - late]).filter(b => b[1] > b[0]);
-                return { breaks, pictures, step, strong: seen.strong };
+                return { breaks, pictures, step, strong: seen.strong, channel: seen.channel };
             }
 
             async function searchRecording(url, name, mine) {
@@ -3355,7 +3371,7 @@
                     }
                     const logoBreaks = seen === null ? null : seen.breaks;
                     const breaks = AdRule.combine(captions, logoBreaks).filter(b => b[0] > 0 && b[1] < total);
-                    const found = { breaks, blacks: null, pictures: seen && seen.pictures, step: seen && seen.step, strong: !!seen && seen.strong, period: periods[0], base, total };
+                    const found = { breaks, blacks: null, pictures: seen && seen.pictures, step: seen && seen.step, strong: !!seen && seen.strong, channel: !!seen && seen.channel, period: periods[0], base, total };
                     known.set(name, found);
                     if (known.size > 20) known.delete(known.keys().next().value);
                     if (mine !== playing) return;
@@ -3398,7 +3414,7 @@
             // The breaks by the blacks between its adverts that count in the recording found, placed by
             // its pictures where the sender says they are right on its channel (see AdRule.recordingSeparated).
             function counted(found) {
-                return AdRule.recordingSeparated(found.blacks, found.breaks, found.pictures, found.step, found.strong, placing);
+                return AdRule.recordingSeparated(found.blacks, found.breaks, found.pictures, found.step, found.strong, placing, found.channel);
             }
 
             // The breaks the blacks between the adverts of a recording give, by place in it, about the

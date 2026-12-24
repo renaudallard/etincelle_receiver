@@ -128,7 +128,7 @@ the native Molotov streamer is unavailable.
   strip is read, the blacks are read too where the logo is away two pictures
   in a row or more, and a break they give counts where the logo is away from a
   quarter of its pictures, the first within 24 s of its second black, and
-  shows no longer than 32 s in a row in what would be skipped: it then
+  shows no longer than 32 s in a row in it: it then
   runs from where the programme stops (the card before the adverts, when the
   channel's logo stands out clearly, else its second black) to where it comes
   back (the card after them, two pictures sooner when the logo is faint), even
@@ -154,11 +154,13 @@ the native Molotov streamer is unavailable.
   the first can then be a fade; and once a logo that stays on after that black
   is gone. One that would be longer than twenty minutes ends at its last black
   but one. As a trailer, or an advert with a brand in that corner, often holds
-  this beginning back, the skip is offered sooner: from where the channel's
-  logo goes, or later for as long as either logo shows on two pictures in a
-  row within the next 12 s, or is on for longer than 32 s, up to that first
-  black, but not where that is more than six minutes before it, as a programme
-  can show neither logo. Nothing is skipped
+  this beginning back, and as it is the second black by a faint logo or by a
+  show's own, the skip is offered sooner: from where the logo goes, or later
+  for as long as either logo shows on two pictures in a row within the next
+  12 s, or is on for longer than 32 s, up to the first black, but not where
+  that is more than six minutes before it, as a programme can show neither
+  logo, or more than 90 s by a show's own, which can go well before the
+  adverts, nor from before the end of another break. Nothing is skipped
   unasked, and nothing is offered at
   the live point; the blacks are read up to a second before it, but never in
   the stream's newest 8 seconds. The status carries what the search is at as `customData.ad_skip`, with

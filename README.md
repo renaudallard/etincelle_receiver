@@ -6,8 +6,9 @@ A custom [Google Cast](https://developers.google.com/cast) **Web Receiver** (CAF
 
 It plays Molotov / Fubo streams on a Chromecast, handles their Widevine (DRMtoday)
 DRM, auto-selects the French audio track, and adds on-screen playback controls
-driven by a TV remote. It is the fallback receiver ("Récepteur Arnor"), used when
-the native Molotov streamer is unavailable.
+driven by a TV remote. The integration, which calls it "Récepteur Arnor", casts to
+nothing else. The app casts to it too, unless its experimental setting "Récepteur Fubo
+officiel" is on.
 
 ## What it does
 

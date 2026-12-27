@@ -116,7 +116,9 @@ officiel" is on.
   one with none in its stream from the sheets of pictures the service keeps
   of it, which the sender gives as `sheets` (each picture timed from the start
   of its video, the manifest's presentationTimeOffset, and a guess from them
-  ending as much sooner as they are further apart than four seconds), and from
+  beginning eight seconds after the first picture without the logo, and not
+  before the captions stop, and ending as much sooner as they are further apart
+  than four seconds), and from
   its captions, once it plays, and again five minutes later if the network cut
   that short, then from the blacks between its adverts, read only about the
   breaks those give (in the 270 and 540 line renditions, or the whole 270 line

@@ -1148,6 +1148,8 @@
             // may be for the logo's, the sharper, to be taken.
             const SHARED_S = 60;
             const EDGE_S = 90;
+            // A recording's pictures show what airs up to about this long after their time (8.4 s on TF1).
+            const SHOWN_LATE_S = 8;
             // The share of its usual score under which a picture is without the logo, the pictures
             // either side it is smoothed with, the fewest without it that count (fewer are a bright
             // scene or a badge over it), the pictures with it a break may hold, and the pictures wanted
@@ -1439,6 +1441,21 @@
                             Math.abs(spoken[1] - shown[1]) <= EDGE_S ? shown[1] : early,
                         ]);
                     }
+                }
+                return out;
+            }
+
+            // The breaks of a recording by pictures too far apart to tell where the programme stops, from
+            // where it most likely has: SHOWN_LATE_S after the first picture without the logo, and not
+            // before its captions, as captionBreaks has them, stop.
+            function begun(breaks, captions) {
+                const out = [];
+                for (const b of breaks) {
+                    let from = b[0] + SHOWN_LATE_S;
+                    // The first stop that lasts past there, not a later one in the same break.
+                    const stop = (captions || []).find(c => c[1] > from);
+                    if (stop) from = Math.max(from, stop[0]);
+                    if (from < b[1]) out.push([from, b[1]]);
                 }
                 return out;
             }
@@ -2721,7 +2738,7 @@
                 return out;
             }
 
-            return { runs, captionBreaks, gone, solid, logoBreaks, combine, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, segmentBlacks, blackEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, awaySeparated, liveSeparated, tail, cues, captions, typed, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
+            return { runs, captionBreaks, gone, solid, logoBreaks, combine, begun, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, segmentBlacks, blackEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, awaySeparated, liveSeparated, tail, cues, captions, typed, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
         })();
         // </ad-rule>
 
@@ -3327,7 +3344,7 @@
             async function searchRecording(url, name, mine) {
                 if (known.has(name)) {
                     const was = known.get(name);
-                    recorded = was.breaks;
+                    recorded = was.begun;
                     recordedSeparated = was.blacks === null ? [] : counted(was);
                     recordedState = 'known';
                     // Its blacks, when they could not be read or their search was cut short: read again.
@@ -3377,11 +3394,13 @@
                     }
                     const logoBreaks = seen === null ? null : seen.breaks;
                     const breaks = AdRule.combine(captions, logoBreaks).filter(b => b[0] > 0 && b[1] < total);
-                    const found = { breaks, blacks: null, pictures: seen && seen.pictures, step: seen && seen.step, strong: !!seen && seen.strong, channel: !!seen && seen.channel, period: periods[0], base, total };
+                    // From where they are skipped: as they are, by pictures close enough.
+                    const begun = seen !== null && seen.step > STEP_S ? AdRule.begun(breaks, captions) : breaks;
+                    const found = { breaks, begun, blacks: null, pictures: seen && seen.pictures, step: seen && seen.step, strong: !!seen && seen.strong, channel: !!seen && seen.channel, period: periods[0], base, total };
                     known.set(name, found);
                     if (known.size > 20) known.delete(known.keys().next().value);
                     if (mine !== playing) return;
-                    recorded = breaks;
+                    recorded = begun;
                     recordedState = 'found ' + breaks.length + ' (captions ' + (captions === null ? 'none' : captions.length) +
                         ', logo ' + (logoBreaks === null ? 'none' : logoBreaks.length) + (sheets !== null ? ' from sheets' : '') + ')';
                     // Then the blacks between the adverts, read about those breaks and where the logo is away.

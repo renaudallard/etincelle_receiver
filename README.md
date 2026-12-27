@@ -119,7 +119,9 @@ officiel" is on.
   beginning eight seconds after the first picture without the logo, and not
   before the captions stop, and ending as much sooner as they are further apart
   than four seconds), and from
-  its captions, once it plays, and again five minutes later if the network cut
+  its captions (which can be back over the adverts of a channel that captions
+  them, as the sender says with `captioned_adverts`: the break then ends with the
+  logo, unless the pictures in between hold it faintly for a while), once it plays, and again five minutes later if the network cut
   that short, then from the blacks between its adverts, read only about the
   breaks those give (in the 270 and 540 line renditions, or the whole 270 line
   segments where part of one cannot be read): a break they give counts only

@@ -1150,6 +1150,10 @@
             const EDGE_S = 90;
             // A recording's pictures show what airs up to about this long after their time (8.4 s on TF1).
             const SHOWN_LATE_S = 8;
+            // The logo reads fainter than this over most adverts, and not over a scene that nearly hides
+            // it, in half of the pictures of such a stretch (see bare).
+            const HINT = 0.25;
+            const HINT_S = 80;
             // The share of its usual score under which a picture is without the logo, the pictures
             // either side it is smoothed with, the fewest without it that count (fewer are a bright
             // scene or a badge over it), the pictures with it a break may hold, and the pictures wanted
@@ -1426,8 +1430,23 @@
                 return out;
             }
 
-            // What captions and logo agree on; either is null when it had nothing to go by.
-            function combine(captions, logo) {
+            // Whether pictures ([time, share of the logo, share of the show's, ...]), step apart, are of
+            // adverts all along: those of HINT_S in a row never have the logo, the channel's or the
+            // show's, be it faint, in half of them. A bright scene of the programme that hides it does.
+            function bare(pictures, step) {
+                if (pictures.length === 0 || !(step > 0)) return false;
+                const row = Math.ceil(HINT_S / step);
+                const wide = Math.min(row, pictures.length);
+                for (let i = 0; i + wide <= pictures.length; i++) {
+                    if (pictures.slice(i, i + wide).filter(p => p[1] === null || p[1] >= HINT || (p[2] !== null && p[2] >= GONE)).length * 2 >= row) return false;
+                }
+                return true;
+            }
+
+            // What captions and logo agree on; either is null when it had nothing to go by. Where the
+            // captions are back long before the logo, adverts(from, to) tells whether what airs in
+            // between is adverts still, captioned ones: the break then ends with the logo's.
+            function combine(captions, logo, adverts) {
                 if (captions === null) return logo || [];
                 if (logo === null) return captions;
                 const out = [];
@@ -1436,9 +1455,10 @@
                         const late = Math.max(spoken[0], shown[0]);
                         const early = Math.min(spoken[1], shown[1]);
                         if (early - late < SHARED_S) continue;
+                        const still = early < shown[1] && !!adverts && Math.abs(spoken[1] - shown[1]) > EDGE_S && adverts(early, shown[1]);
                         out.push([
                             Math.abs(spoken[0] - shown[0]) <= EDGE_S ? shown[0] : late,
-                            Math.abs(spoken[1] - shown[1]) <= EDGE_S ? shown[1] : early,
+                            Math.abs(spoken[1] - shown[1]) <= EDGE_S || still ? shown[1] : early,
                         ]);
                     }
                 }
@@ -2738,7 +2758,7 @@
                 return out;
             }
 
-            return { runs, captionBreaks, gone, solid, logoBreaks, combine, begun, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, segmentBlacks, blackEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, awaySeparated, liveSeparated, tail, cues, captions, typed, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
+            return { runs, captionBreaks, gone, solid, logoBreaks, combine, bare, begun, track, score, alone, seenIn, opens, markedBreaks, merge, moofEnd, frameSizes, separatorEnds, segmentBlacks, blackEnds, separatedBreaks, reachSeparated, offeredFrom, askedEnd, placed, recordingSeparated, livePlaced, awaySeparated, liveSeparated, tail, cues, captions, typed, away, BLACKS, PLAYED, SEP_WIDE_GAP_S, BRIDGE, AROUND, LOGO_MAX_S };
         })();
         // </ad-rule>
 
@@ -2874,10 +2894,11 @@
             let recordedState = 'none';
             let wanted = null;
             // What the sender says of the recording loaded: the service's sheets of its pictures, for
-            // one with none in its stream ({interval, first, last, across, urls}, or null); and whether
-            // the breaks by the blacks of what is loaded, live or recorded, are placed by its pictures,
-            // which were seen to be right on its channel.
+            // one with none in its stream ({interval, first, last, across, urls}, or null); whether its
+            // adverts can have captions; and whether the breaks by the blacks of what is loaded, live or
+            // recorded, are placed by its pictures, which were seen to be right on its channel.
             let recordingSheets = null;
+            let captioned = false;
             let placing = false;
             // Whether the breaks a live channel's manifest marks have tails to follow in its pictures
             // (see AdRule.tail), on the channels the sender says: they are then read only about each
@@ -2990,6 +3011,7 @@
                     // Only what the sender says is a recording is searched: a replay has no adverts.
                     const record = !nowLive && !!(customData && customData.recording) && newKey !== null;
                     recordingSheets = record ? sheetsOf(customData.sheets) : null;
+                    captioned = record && customData.captioned_adverts === true;
                     placing = (record || separating) && customData.placed_breaks === true;
                     // The same stream loaded again, as after a break in the connection: all is kept,
                     // but a search that failed is made again.
@@ -3393,7 +3415,9 @@
                         if (mine !== playing) return;
                     }
                     const logoBreaks = seen === null ? null : seen.breaks;
-                    const breaks = AdRule.combine(captions, logoBreaks).filter(b => b[0] > 0 && b[1] < total);
+                    // A show's own logo leaves with the show: what follows without it can be another.
+                    const still = (from, to) => captioned && seen !== null && seen.channel && AdRule.bare(seen.pictures.filter(p => p[0] >= from && p[0] <= to), seen.step);
+                    const breaks = AdRule.combine(captions, logoBreaks, still).filter(b => b[0] > 0 && b[1] < total);
                     // From where they are skipped: as they are, by pictures close enough.
                     const begun = seen !== null && seen.step > STEP_S ? AdRule.begun(breaks, captions) : breaks;
                     const found = { breaks, begun, blacks: null, pictures: seen && seen.pictures, step: seen && seen.step, strong: !!seen && seen.strong, channel: !!seen && seen.channel, period: periods[0], base, total };

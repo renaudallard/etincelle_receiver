@@ -206,7 +206,7 @@ officiel" is on.
 
 | Key | Action |
 |-----|--------|
-| **◄ / ►** | Rewind 10 s / forward 30 s. **Hold to accelerate** — the step grows quickly the longer the button is held (capped high, so a held rewind crosses the 4 h time-shift window in a few seconds); the preview shows the target position and the speed (×N). Repeated presses accumulate and commit as a single seek. On a live channel a rewind **stops at the start of the current programme** so you do not overshoot into the previous show; once stopped there, press **◄** again to rewind further back into the time-shift window. |
+| **◄ / ►** | Rewind 10 s / forward 30 s. **Hold to accelerate** — the step grows quickly the longer the button is held (capped high, so a held rewind crosses the 4 h time-shift window in a few seconds); the preview shows the target position and the speed (×N). Repeated presses accumulate and commit as a single seek. On demand, a seek (a sender's too) stops one second before the end, so that playing from there ends the programme instead of starting it over. On a live channel a rewind **stops at the start of the current programme** so you do not overshoot into the previous show; once stopped there, press **◄** again to rewind further back into the time-shift window. |
 | **▼** | Open the menu (rewind, forward, restart, audio track, subtitles). |
 | **▲ / Back** | Close the menu. |
 | **OK** | Skip the ad break when the pill offers it; otherwise open the menu, or confirm the highlighted item. |

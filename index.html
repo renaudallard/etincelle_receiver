@@ -473,6 +473,9 @@
         // Seek state
         const SEEK_STEP_BACK = -10;
         const SEEK_STEP_FWD = 30;
+        // The end (s) of what is on demand that a seek stays out of: paused at the very end, playing
+        // starts it over instead of ending it, and the next episode never follows.
+        const SEEK_END_MARGIN = 1;
         const SEEK_COMMIT_DELAY = 400;
         const SEEK_PREVIEW_LINGER = 800;
         // Holding the key auto-repeats keydown; each repeat in the same direction
@@ -707,7 +710,7 @@
 
             const dur = playerManager.getDurationSec();
             if (!Number.isNaN(dur) && dur > 0) {
-                return { min: 0, max: dur };
+                return { min: 0, max: Math.max(0, dur - SEEK_END_MARGIN) };
             }
             // VOD with unknown duration: clamp only at the start.
             return { min: 0, max: null };
@@ -5079,6 +5082,24 @@
                     out.queueData.items = status.queueData.items.map(publishable);
                 }
                 return out;
+            }
+        );
+
+        // A sender's seek on demand, to a time or by some seconds from here, stays within the same
+        // bounds as the remote's.
+        playerManager.setMessageInterceptor(
+            cast.framework.messages.MessageType.SEEK,
+            request => {
+                const bounds = streamIsLive ? null : getSeekBounds();
+                if (!request || !bounds) return request;
+                const target = request.relativeTime !== undefined
+                    ? playerManager.getCurrentTimeSec() + request.relativeTime
+                    : request.currentTime;
+                if (Number.isFinite(target)) {
+                    request.currentTime = clampBounds(target, bounds);
+                    request.relativeTime = undefined;
+                }
+                return request;
             }
         );
 

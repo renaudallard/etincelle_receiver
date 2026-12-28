@@ -4851,6 +4851,39 @@
             }
         }, STALL_CHECK_INTERVAL);
 
+        // A recording's subtitles can end long before its pictures. Its manifest gives the number of
+        // their last segment, but the player overlooks it and asks for the next ones, which do not
+        // exist: past there it holds the pictures back until it gives up, longer than the watch for a
+        // frozen stream waits before it reloads, over and over. Written as a timeline, it heeds it.
+        // Anything but such a recording is left as it came: a manifest still growing, of several periods
+        // or with a fault the player gets over by itself, and subtitles described in another way.
+        const MAX_SUBTITLE_SEGMENTS = 10000;
+        function endSubtitles(manifest) {
+            if (typeof manifest !== 'string' || !manifest.includes('endNumber')) return manifest;
+            const mpd = new DOMParser().parseFromString(manifest, 'application/xml');
+            if (mpd.querySelector('parsererror, MPD[type="dynamic"], Period ~ Period, Period > SegmentTemplate')) return manifest;
+            let changed = false;
+            for (const set of mpd.querySelectorAll('AdaptationSet[contentType="text"]')) {
+                const found = set.querySelectorAll('SegmentTemplate, SegmentTimeline');
+                const template = found[0];
+                if (found.length !== 1 || template.parentNode !== set || !template.hasAttribute('duration')) continue;
+                const first = Number(template.getAttribute('startNumber') || 1);
+                const count = Number(template.getAttribute('endNumber') || NaN) - first + 1;
+                // The player lists them one by one.
+                if (!(count > 0 && count <= MAX_SUBTITLE_SEGMENTS)) continue;
+                const all = mpd.createElementNS(template.namespaceURI, 'S');
+                all.setAttribute('t', template.getAttribute('presentationTimeOffset') || '0');
+                all.setAttribute('d', template.getAttribute('duration'));
+                all.setAttribute('r', String(count - 1));
+                const timeline = mpd.createElementNS(template.namespaceURI, 'SegmentTimeline');
+                timeline.appendChild(all);
+                template.appendChild(timeline);
+                template.removeAttribute('duration');
+                changed = true;
+            }
+            return changed ? new XMLSerializer().serializeToString(mpd) : manifest;
+        }
+
         // Message Interceptors
         playerManager.setMessageInterceptor(
             cast.framework.messages.MessageType.LOAD,
@@ -4958,6 +4991,7 @@
                     if (request && request.uris && request.uris.length > 0) adSkip.played(request.uris[0], data);
                     return data;
                 };
+                playbackConfig.manifestHandler = endSubtitles;
                 playbackConfig.shakaConfig = {
                     streaming: {
                         // VOD/replay/recording buffers far ahead so a Chromecast-side network drop

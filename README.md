@@ -198,9 +198,10 @@ officiel" is on.
   played yet gets 45 s before a stall counts, as its licence alone can take ten.
 - **Deep buffering** — replays, recordings, and VOD buffer well ahead, so a brief
   network drop drains the buffer instead of stalling the show. Live is left small,
-  since it cannot buffer past the live edge. A subtitle track that fails (some
-  recordings' text track ends before the video) is dropped rather than stopping
-  playback.
+  since it cannot buffer past the live edge. Where a recording's subtitles end
+  before its video, the player is told where, as it would otherwise wait for the
+  missing ones after a jump or a resume past that point. A subtitle track that
+  fails is dropped rather than stopping playback.
 
 ### Remote controls
 
